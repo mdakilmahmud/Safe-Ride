@@ -74,8 +74,8 @@
             {% if trip.status == 'active' and (is_rider or is_passenger) %}
                 {{ post_button(base ~ '/complete', 'End trip — arrived safely', 'btn-green') }}
             {% endif %}
-            {% if trip.is_open and (is_rider or is_passenger) and not trip.sos_at %}
-                {{ post_button(base ~ '/sos', '🚨 SOS', 'btn-danger', 'Raise an SOS for this trip? Your emergency contact will be emailed if you set one.') }}
+            {% if trip.is_open and (is_rider or is_passenger) %}
+                {{ post_button(base ~ '/sos', '🚨 SOS again' if trip.sos_at else '🚨 SOS', 'btn-danger', 'Raise an SOS for this trip? Your emergency contact will be emailed if you set one.') }}
             {% endif %}
         </div>
         {% if trip.status == 'pending' and is_passenger %}

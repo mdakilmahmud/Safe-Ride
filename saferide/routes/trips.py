@@ -54,7 +54,7 @@ def log_trip():
             share_token=generate_share_token(),
             rider_id=rider.id,
             passenger_user_id=current_user.id,
-            passenger_name=current_user.full_name,
+            passenger_name=current_user.full_name[:100],
             passenger_phone=current_user.phone,
             origin=origin or None,
             origin_lat=parse_coordinate(form.get('origin_lat'), 90),
@@ -86,19 +86,31 @@ def act(trip_code, action):
     trip, is_passenger, is_rider = _trip_for_user(trip_code)
     now = utcnow()
     done = None
-    if action == 'confirm' and is_rider and trip.status == 'pending':
-        trip.status, trip.confirmed_at, done = 'active', now, 'Trip confirmed. Ride safe.'
-    elif action == 'reject' and is_rider and trip.status == 'pending':
-        trip.status, trip.ended_at, done = 'rejected', now, 'Trip rejected. It will not count as one of your rides.'
-    elif action == 'cancel' and is_passenger and trip.status == 'pending':
-        trip.status, trip.ended_at, done = 'cancelled', now, 'Trip cancelled.'
-    elif action == 'complete' and (is_passenger or is_rider) and trip.status == 'active':
-        trip.status, trip.ended_at, done = 'completed', now, 'Trip marked as completed.'
+
+    def move(expected, values):
+        # Conditional update, so two people acting at the same moment cannot both win.
+        return Trip.query.filter_by(id=trip.id, status=expected).update(values) == 1
+
+    if action == 'confirm' and is_rider:
+        if move('pending', {'status': 'active', 'confirmed_at': now}):
+            done = 'Trip confirmed. Ride safe.'
+    elif action == 'reject' and is_rider:
+        if move('pending', {'status': 'rejected', 'ended_at': now}):
+            done = 'Trip rejected. It will not count as one of your rides.'
+    elif action == 'cancel' and is_passenger:
+        if move('pending', {'status': 'cancelled', 'ended_at': now}):
+            done = 'Trip cancelled.'
+    elif action == 'complete' and (is_passenger or is_rider):
+        if move('active', {'status': 'completed', 'ended_at': now}):
+            done = 'Trip marked as completed.'
     elif action == 'sos' and (is_passenger or is_rider) and trip.is_open:
         if not trip.sos_at:
             trip.sos_at = now
-            _notify_emergency_contact(trip)
-        done = 'SOS recorded. Call 999 now if you are in danger.'
+        # Each press alerts the contact of whoever pressed it, so either person can raise or repeat it.
+        if _notify_emergency_contact(trip):
+            done = 'SOS recorded and your emergency contact was emailed. Call 999 now if you are in danger.'
+        else:
+            done = 'SOS recorded, but no emergency contact could be emailed. Call 999 now if you are in danger.'
     if not done:
         flash('That action is not available for this trip.', 'error')
     else:
@@ -110,10 +122,10 @@ def act(trip_code, action):
 def _notify_emergency_contact(trip):
     user = current_user
     if not user.emergency_email:
-        return
+        return False
     rider = trip.rider
     link = url_for('trips.shared', token=trip.share_token, _external=True)
-    send_email(
+    return send_email(
         user.emergency_email,
         f'SafeRide SOS from {user.full_name}',
         f'{user.full_name} pressed the SOS button during a SafeRide trip and listed you as their '
