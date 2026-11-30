@@ -20,7 +20,7 @@ def _env_bool(name, default=False):
 
 
 def _database_uri():
-    uri = os.environ.get('DATABASE_URL', 'sqlite:///saferide.db')
+    uri = os.environ.get('DATABASE_URL') or 'sqlite:///saferide.db'
     # Render and Heroku hand out postgres:// URLs, which SQLAlchemy 2 rejects.
     if uri.startswith('postgres://'):
         uri = 'postgresql://' + uri[len('postgres://'):]
@@ -40,7 +40,7 @@ def create_app(config=None):
         SQLALCHEMY_DATABASE_URI=_database_uri(),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         SQLALCHEMY_ENGINE_OPTIONS={'pool_pre_ping': True},
-        SECRET_KEY=os.environ.get('SECRET_KEY'),
+        SECRET_KEY=os.environ.get('SECRET_KEY') or None,
         MAX_CONTENT_LENGTH=5 * 1024 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE='Lax',
@@ -48,13 +48,13 @@ def create_app(config=None):
         REMEMBER_COOKIE_HTTPONLY=True,
         REMEMBER_COOKIE_SAMESITE='Lax',
         REMEMBER_COOKIE_SECURE=not debug,
-        RATELIMIT_STORAGE_URI=os.environ.get('RATELIMIT_STORAGE_URI', 'memory://'),
+        RATELIMIT_STORAGE_URI=os.environ.get('RATELIMIT_STORAGE_URI') or 'memory://',
         RATELIMIT_HEADERS_ENABLED=True,
-        PROXY_COUNT=int(os.environ.get('PROXY_COUNT', '1')),
+        PROXY_COUNT=int(os.environ.get('PROXY_COUNT') or '1'),
         ADMIN_EMAILS={e.strip().lower() for e in os.environ.get('ADMIN_EMAILS', '').split(',') if e.strip()},
         ALLOW_DEMO_OTP=_env_bool('ALLOW_DEMO_OTP'),
         RESEND_API_KEY=os.environ.get('RESEND_API_KEY'),
-        MAIL_FROM=os.environ.get('MAIL_FROM', 'SafeRide <onboarding@resend.dev>'),
+        MAIL_FROM=os.environ.get('MAIL_FROM') or 'SafeRide <onboarding@resend.dev>',
         GMAIL_ADDRESS=os.environ.get('GMAIL_ADDRESS'),
         GMAIL_APP_PASSWORD=os.environ.get('GMAIL_APP_PASSWORD'),
         MAIL_BACKEND=os.environ.get('MAIL_BACKEND', 'auto'),
