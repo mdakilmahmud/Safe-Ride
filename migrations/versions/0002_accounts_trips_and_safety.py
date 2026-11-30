@@ -20,10 +20,13 @@ def upgrade():
     conn = op.get_bind()
 
     # Clean legacy rows that would break the new unique constraints.
-    conn.execute(sa.text(
-        'UPDATE "user" SET email = lower(email) WHERE email <> lower(email) '
-        'AND lower(email) NOT IN (SELECT email FROM (SELECT email FROM "user") AS existing)'
-    ))
+    taken = {email for (email,) in conn.execute(sa.text('SELECT email FROM "user"'))}
+    for user_id, email in conn.execute(sa.text('SELECT id, email FROM "user" ORDER BY id')).fetchall():
+        lowered = email.lower()
+        # When two old accounts differ only by capitalisation, the oldest gets the lower-case address.
+        if lowered != email and lowered not in taken:
+            conn.execute(sa.text('UPDATE "user" SET email = :email WHERE id = :id'), {'email': lowered, 'id': user_id})
+            taken.add(lowered)
     conn.execute(sa.text(
         'UPDATE rider_profile SET plate_number = plate_number || \'-dup\' || id WHERE id NOT IN ('
         'SELECT keep FROM (SELECT min(id) AS keep FROM rider_profile '
