@@ -1,5 +1,6 @@
 import json
 import smtplib
+import ssl
 import urllib.error
 import urllib.request
 from email.message import EmailMessage
@@ -60,7 +61,7 @@ def _send_gmail(cfg, to, subject, body):
     msg['To'] = to
     msg['Subject'] = subject
     msg.set_content(body)
-    with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=10) as smtp:
+    with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=10, context=ssl.create_default_context()) as smtp:
         smtp.login(cfg['GMAIL_ADDRESS'], cfg['GMAIL_APP_PASSWORD'])
         smtp.send_message(msg)
     return True
