@@ -148,6 +148,41 @@ def test_dashboard_shows_bike_and_plate(client):
     assert client.get('/qr/me.png').mimetype == 'image/png'
 
 
+def test_legacy_rider_can_add_licence_and_nid(app, client):
+    signup(client, 'a@example.com', '01711111111')
+    become_rider(client)
+    with app.app_context():
+        RiderProfile.query.one().license_number = None
+        db.session.commit()
+    assert 'action="/rider-details"' in client.get('/dashboard').get_data(as_text=True)
+    client.post('/rider-details', data={'license_number': 'dk1234567l00001', 'nid_number': '1234567890'})
+    with app.app_context():
+        assert RiderProfile.query.one().license_number == 'DK1234567L00001'
+    assert client.post('/rider-details', data={'license_number': 'X' * 10, 'nid_number': '1' * 10}).status_code == 404
+
+
+def test_sos_can_be_raised_by_both_people(app):
+    rider, passenger, code = make_trip(app)
+    rider.post('/profile', data={'first_name': 'Rina', 'last_name': 'User', 'gender': 'Female',
+                                 'emergency_name': 'Dad', 'emergency_email': 'dad@example.com'})
+    before = len(mailer.outbox)
+    passenger.post(f'/trips/{code}/sos')  # no contact set
+    assert len(mailer.outbox) == before
+    rider.post(f'/trips/{code}/sos')
+    assert mailer.outbox[-1]['to'] == 'dad@example.com'
+
+
+def test_suspended_unverified_account_cannot_be_replaced(app, client):
+    signup(client, 'a@example.com', '01711111111', verify=False)
+    with app.app_context():
+        User.query.one().account_status = 'suspended'
+        db.session.commit()
+    r = new_client(app).post('/signup', data={'first_name': 'A', 'last_name': 'B', 'email': 'a@example.com',
+                                              'phone': '01911111111', 'gender': 'Male', 'password': PASSWORD,
+                                              'confirm_password': PASSWORD})
+    assert r.status_code == 400
+
+
 # ── Trips ──
 
 def test_trip_needs_rider_confirmation(app):

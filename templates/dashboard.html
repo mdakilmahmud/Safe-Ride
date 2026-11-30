@@ -119,6 +119,15 @@
         {% elif rider.status in ['rejected', 'suspended'] %}
         <p class="text-sm mb-4 text-red-600">Your rider profile is {{ rider.status }}, so passengers cannot log trips with you.</p>
         {% endif %}
+        {% if not rider.license_number and rider.status == 'pending' %}
+        <form action="/rider-details" method="POST" class="space-y-3 mb-4 rounded-xl p-4 border" style="border-color: var(--card-border);">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <p class="text-sm font-semibold" style="color: var(--text-primary);">Add your licence and NID so an admin can verify you</p>
+            <input type="text" name="license_number" placeholder="Driving Licence Number" maxlength="20" required class="input-field"/>
+            <input type="text" name="nid_number" placeholder="National ID (NID) Number" inputmode="numeric" maxlength="17" required class="input-field"/>
+            <button type="submit" class="btn-primary text-sm">Save details</button>
+        </form>
+        {% endif %}
         <div class="grid grid-cols-2 gap-4 text-sm mb-4">
             <div>
                 <p class="text-xs mb-1" style="color: var(--text-secondary);">Bike</p>

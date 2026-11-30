@@ -50,10 +50,8 @@ def register_rider():
             error = 'Please choose a valid plate area and category.'
         elif not PLATE_NUMBER_RE.match(plate_number):
             error = 'Plate number must look like 12-3456.'
-        elif not (8 <= len(license_number) <= 20 and license_number.isalnum()):
-            error = 'Please enter a valid driving licence number (8-20 letters and digits).'
-        elif not (nid_number.isdigit() and len(nid_number) in (10, 13, 17)):
-            error = 'NID number must be 10, 13 or 17 digits.'
+        elif _identity_error(license_number, nid_number):
+            error = _identity_error(license_number, nid_number)
         elif RiderProfile.query.filter_by(plate_area=plate_area, plate_category=plate_category,
                                           plate_number=plate_number).first():
             error = 'This plate is already registered to another rider.'
@@ -80,6 +78,34 @@ def register_rider():
         flash('Rider profile created. It stays marked "Not yet verified" until an admin checks your details.', 'success')
         return redirect(url_for('account.dashboard'))
     return render_template('register_rider.html', form={})
+
+
+def _identity_error(license_number, nid_number):
+    if not (8 <= len(license_number) <= 20 and license_number.isalnum()):
+        return 'Please enter a valid driving licence number (8-20 letters and digits).'
+    if not (nid_number.isdigit() and len(nid_number) in (10, 13, 17)):
+        return 'NID number must be 10, 13 or 17 digits.'
+    return None
+
+
+@bp.route('/rider-details', methods=['POST'])
+@login_required
+@limiter.limit('10 per hour')
+def rider_details():
+    """Riders who registered before licence and NID were collected add them here."""
+    rider = current_user.rider_profile
+    if not rider or rider.license_number:
+        abort(404)
+    license_number = request.form.get('license_number', '').strip().upper()
+    nid_number = request.form.get('nid_number', '').strip()
+    error = _identity_error(license_number, nid_number)
+    if error:
+        flash(error, 'error')
+    else:
+        rider.license_number, rider.nid_number = license_number, nid_number
+        db.session.commit()
+        flash('Details saved. An admin will review them.', 'success')
+    return redirect(url_for('account.dashboard'))
 
 
 @bp.route('/register-passenger', methods=['GET', 'POST'])
