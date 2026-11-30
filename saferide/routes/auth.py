@@ -93,7 +93,7 @@ def signup():
         else:
             # An account that never finished verification must not reserve an email or phone forever.
             taken = User.query.filter((User.email == email) | (User.phone == phone)).all()
-            if any(u.is_verified for u in taken):
+            if any(u.is_verified or u.account_status != 'active' for u in taken):
                 error = 'This email or phone number is already registered.'
             else:
                 for stale in taken:
