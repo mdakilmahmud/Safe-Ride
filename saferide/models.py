@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 
 from flask import current_app
@@ -37,6 +38,10 @@ class User(UserMixin, db.Model):
         if not password or len(password.encode('utf-8')) > 72:
             return False
         return bcrypt.check_password_hash(self.password, password)
+
+    def get_id(self):
+        # Tied to the password hash, so changing or resetting the password signs out every old session.
+        return f'{self.id}:{hashlib.sha256(self.password.encode()).hexdigest()[:16]}'
 
     @property
     def full_name(self):
@@ -144,9 +149,12 @@ class SiteStats(db.Model):
 @login_manager.user_loader
 def load_user(user_id):
     try:
-        return db.session.get(User, int(user_id))
+        user = db.session.get(User, int(str(user_id).split(':')[0]))
     except (TypeError, ValueError):
         return None
+    if user and secrets.compare_digest(user.get_id(), str(user_id)):
+        return user
+    return None
 
 
 def _unique_code(model, column, prefix, digits):

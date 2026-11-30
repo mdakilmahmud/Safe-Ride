@@ -105,14 +105,17 @@ def test_logout_requires_post(client):
     assert client.get('/logout').status_code == 405
 
 
-def test_password_reset(client):
+def test_password_reset(app, client):
     signup(client, 'a@example.com', '01711111111')
     logout(client)
+    other = new_client(app)
+    login(other, 'a@example.com')
     client.post('/forgot-password', data={'email': 'a@example.com'})
     link = [w for w in mailer.outbox[-1]['body'].split() if '/reset-password/' in w][0]
     path = '/' + link.split('/', 3)[3]
     assert client.post(path, data={'password': 'new-pass-456', 'confirm_password': 'new-pass-456'}).status_code == 302
     assert client.get(path).status_code == 302  # single use
+    assert other.get('/dashboard').status_code == 302  # sessions from before the reset are signed out
     login(client, 'a@example.com', 'new-pass-456')
     assert client.get('/dashboard').status_code == 200
 

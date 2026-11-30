@@ -3,7 +3,7 @@ import secrets
 
 import qrcode
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, session, url_for
-from flask_login import current_user, login_required, logout_user
+from flask_login import current_user, login_required, login_user, logout_user
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.exc import IntegrityError
 
@@ -243,6 +243,7 @@ def change_password():
     else:
         current_user.password = bcrypt.generate_password_hash(new).decode('utf-8')
         db.session.commit()
+        login_user(current_user._get_current_object())  # keep this session; all others are signed out
         flash('Password changed.', 'success')
     return redirect(url_for('account.profile'))
 
