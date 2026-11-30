@@ -41,9 +41,10 @@ def money(value):
 def normalize_email(email):
     """Return the canonical lower-case address, or None when it is not valid."""
     try:
-        return validate_email((email or '').strip(), check_deliverability=False).normalized.lower()
+        email = validate_email((email or '').strip(), check_deliverability=False).normalized.lower()
     except EmailNotValidError:
         return None
+    return email if len(email) <= 150 else None  # the database columns hold 150 characters
 
 
 def is_valid_phone(phone):
