@@ -136,6 +136,7 @@ tailwindcss -c tailwind.config.js -i static/css/tailwind.src.css -o static/css/t
 | `DATABASE_URL` | PostgreSQL connection string. Without it data is lost on every redeploy |
 | `RESEND_API_KEY` + `MAIL_FROM`, or `GMAIL_ADDRESS` + `GMAIL_APP_PASSWORD` | Email delivery for OTP, password reset and SOS |
 | `ADMIN_EMAILS` | Comma-separated emails that can open `/admin` |
+| `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere |
 | `PROXY_COUNT` | Reverse proxies in front of the app (1 on Render) |
 | `RATELIMIT_STORAGE_URI` | Optional Redis URL; needed if you run more than one worker |
 

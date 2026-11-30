@@ -11,6 +11,8 @@ services:
         fromDatabase:
           name: saferide-db
           property: connectionString
+      - key: TRUSTED_HOSTS
+        sync: false
       - key: ADMIN_EMAILS
         sync: false
       - key: RESEND_API_KEY
