@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Profile settings{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 py-12 space-y-6">
+
+    <div class="page-card">
+        <h2 class="text-2xl font-extrabold mb-4" style="color: var(--text-primary);">Profile settings</h2>
+        <form action="/profile" method="POST" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <div class="grid grid-cols-2 gap-3">
+                <input type="text" name="first_name" value="{{ form.get('first_name', '') }}" placeholder="First Name" maxlength="50" required class="input-field"/>
+                <input type="text" name="last_name" value="{{ form.get('last_name', '') }}" placeholder="Last Name" maxlength="50" required class="input-field"/>
+            </div>
+            <select name="gender" required class="input-field">
+                {% for g in ['Male', 'Female', 'Prefer not to say'] %}
+                <option value="{{ g }}" {% if form.get('gender') == g %}selected{% endif %}>{{ g }}</option>
+                {% endfor %}
+            </select>
+            <p class="text-xs" style="color: var(--text-muted);">Email ({{ current_user.email }}) and phone ({{ current_user.phone }}) cannot be changed here because they are verified.</p>
+
+            <h3 class="font-bold text-lg pt-2" style="color: var(--text-primary);">Emergency contact</h3>
+            <p class="text-sm" style="color: var(--text-secondary);">If you press SOS during a trip, we email this person the rider, bike, plate and a live trip link.</p>
+            <input type="text" name="emergency_name" value="{{ form.get('emergency_name', '') }}" placeholder="Contact name" maxlength="100" class="input-field"/>
+            <input type="tel" name="emergency_phone" value="{{ form.get('emergency_phone', '') }}" placeholder="Contact phone (01XXXXXXXXX)" maxlength="11" class="input-field"/>
+            <input type="email" name="emergency_email" value="{{ form.get('emergency_email', '') }}" placeholder="Contact email (needed for SOS alerts)" class="input-field"/>
+            <button type="submit" class="btn-primary">Save changes</button>
+        </form>
+    </div>
+
+    <div class="page-card">
+        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Change password</h3>
+        <form action="/profile/password" method="POST" class="space-y-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <input type="password" name="current_password" placeholder="Current password" autocomplete="current-password" required class="input-field"/>
+            <input type="password" name="new_password" placeholder="New password" autocomplete="new-password" required class="input-field"/>
+            <input type="password" name="confirm_password" placeholder="Confirm new password" autocomplete="new-password" required class="input-field"/>
+            <button type="submit" class="btn-secondary">Change password</button>
+        </form>
+    </div>
+
+    <div class="page-card" style="border-color: #fecaca;">
+        <h3 class="font-bold text-lg mb-1 text-red-600">Delete account</h3>
+        <p class="text-sm mb-4" style="color: var(--text-secondary);">This removes your personal details, photo and profiles. Trip records are kept without your name or phone, because the other person on the trip may need them. This cannot be undone.</p>
+        <form action="/profile/delete" method="POST" class="space-y-4" onsubmit="return confirm('Delete your SafeRide account permanently?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <input type="password" name="password" placeholder="Confirm with your password" autocomplete="current-password" required class="input-field"/>
+            <button type="submit" class="btn-danger">Delete my account</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

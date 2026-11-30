@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Changelog{% endblock %}
 {% block content %}
 
 <div class="min-h-screen px-4 py-12" style="background: var(--bg);">
@@ -13,6 +14,27 @@
         </div>
 
         <div class="relative border-l-2 pl-8 space-y-10" style="border-color: var(--card-border);">
+
+            <!-- v1.1 -->
+            <div class="relative">
+                <span class="absolute -left-[41px] top-1 w-3 h-3 bg-blue-500 rounded-full"></span>
+                <p class="text-blue-500 text-sm font-mono mb-3">30 November, 2026</p>
+                <div class="border border-blue-500 rounded-xl p-5" style="background: var(--card-bg);">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-bold text-lg" style="color: var(--text-primary);">🛡️ Safety &amp; Security Update</h3>
+                        <span class="bg-blue-500 text-white text-xs font-bold px-2 py-1 rounded">v1.1</span>
+                    </div>
+                    <div class="space-y-2 text-sm" style="color: var(--text-secondary);">
+                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Verification codes are emailed instead of shown on screen.</p>
+                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Riders confirm every trip; trips have a status and can be ended.</p>
+                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Share link, SOS button, emergency contact and incident reports.</p>
+                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Rider verification by admins, with licence and NID details.</p>
+                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Password reset, profile settings and account deletion.</p>
+                        <p><span class="bg-red-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">FIX</span>Trip history now shows only your own trips.</p>
+                        <p><span class="bg-red-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">FIX</span>Login lockout, security headers, and data that survives redeploys.</p>
+                    </div>
+                </div>
+            </div>
 
             <!-- v1.0 -->
             <div class="relative">

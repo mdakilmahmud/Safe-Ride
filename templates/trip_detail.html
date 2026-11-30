@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% from "_status.html" import trip_status, rider_status, post_button %}
+{% block title %}Trip {{ trip.trip_code }}{% endblock %}
+{% block content %}
+{% set rider = trip.rider %}
+{% set base = '/trips/' ~ trip.trip_code %}
+
+<div class="max-w-2xl mx-auto px-4 py-12">
+    <div class="page-card mb-6 animate-fade-up">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+            <h2 class="text-2xl font-extrabold" style="color: var(--text-primary);">Trip {{ trip.trip_code }}</h2>
+            {{ trip_status(trip) }}
+        </div>
+
+        {% if trip.sos_at %}
+        <div class="bg-red-50 border border-red-200 text-red-600 rounded-lg px-4 py-3 mb-4 text-sm">
+            <strong>SOS raised at {{ trip.sos_at | bdtime }}.</strong> If you are in danger call
+            <a href="tel:999" class="font-bold underline">999</a> now.
+        </div>
+        {% endif %}
+
+        {% if rider.status != 'verified' and is_passenger and trip.is_open %}
+        <div class="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg px-4 py-3 mb-4 text-sm">
+            SafeRide has not verified this rider's licence and ID yet. Check that the plate below matches the bike before you ride.
+        </div>
+        {% endif %}
+
+        <div class="flex items-center gap-4 mb-5">
+            {% if rider.user.has_photo %}
+            <img src="/photo/{{ rider.user.id }}" alt="Rider photo" class="w-16 h-16 rounded-2xl object-cover"/>
+            {% else %}
+            <div class="w-16 h-16 rounded-2xl bg-blue-50 flex items-center justify-center text-2xl">🏍️</div>
+            {% endif %}
+            <div>
+                <p class="font-bold text-lg" style="color: var(--text-primary);">{{ rider.user.full_name }}</p>
+                <p class="text-sm mb-1" style="color: var(--text-secondary);">{{ rider.rider_code }} · {{ rider.bike_model }}</p>
+                {{ rider_status(rider) }}
+            </div>
+        </div>
+
+        <div class="rounded-xl p-4 border space-y-3 text-sm" style="background: var(--bg); border-color: var(--card-border);">
+            {% set rows = [
+                ('Plate', rider.plate),
+                ('Passenger', trip.passenger_name),
+                ('From', trip.origin or '—'),
+                ('Destination', trip.destination),
+                ('Fare', '৳' ~ (trip.fare | money)),
+                ('Logged', trip.timestamp | bdtime),
+                ('Rider confirmed', trip.confirmed_at | bdtime),
+                ('Ended', trip.ended_at | bdtime),
+            ] %}
+            {% for label, value in rows %}
+            <div class="flex justify-between gap-4">
+                <span style="color: var(--text-secondary);">{{ label }}</span>
+                <span class="font-medium text-right" style="color: var(--text-primary);">{{ value }}</span>
+            </div>
+            {% endfor %}
+            {% if is_rider or current_user.is_admin %}
+            <div class="flex justify-between gap-4">
+                <span style="color: var(--text-secondary);">Passenger phone</span>
+                <span class="font-medium" style="color: var(--text-primary);">{{ trip.passenger_phone or '—' }}</span>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="flex gap-2 flex-wrap mt-5">
+            {% if trip.status == 'pending' and is_rider %}
+                {{ post_button(base ~ '/confirm', 'Confirm this trip', 'btn-green') }}
+                {{ post_button(base ~ '/reject', 'Not my passenger', 'btn-secondary', 'Reject this trip?') }}
+            {% endif %}
+            {% if trip.status == 'pending' and is_passenger %}
+                {{ post_button(base ~ '/cancel', 'Cancel trip', 'btn-secondary', 'Cancel this trip?') }}
+            {% endif %}
+            {% if trip.status == 'active' and (is_rider or is_passenger) %}
+                {{ post_button(base ~ '/complete', 'End trip — arrived safely', 'btn-green') }}
+            {% endif %}
+            {% if trip.is_open and (is_rider or is_passenger) and not trip.sos_at %}
+                {{ post_button(base ~ '/sos', '🚨 SOS', 'btn-danger', 'Raise an SOS for this trip? Your emergency contact will be emailed if you set one.') }}
+            {% endif %}
+        </div>
+        {% if trip.status == 'pending' and is_passenger %}
+        <p class="text-xs mt-3" style="color: var(--text-muted);">Ask the rider to open their SafeRide dashboard and confirm this trip before you set off.</p>
+        {% endif %}
+    </div>
+
+    {% if share_url and (is_passenger or is_rider) %}
+    <div class="page-card mb-6">
+        <h3 class="font-bold text-lg mb-1" style="color: var(--text-primary);">Share this trip</h3>
+        <p class="text-sm mb-3" style="color: var(--text-secondary);">Send this link to family or a friend. Anyone with the link can see the rider, bike, plate and trip status — no account needed.</p>
+        <div class="flex gap-2">
+            <input type="text" id="shareUrl" readonly value="{{ share_url }}" class="input-field text-sm flex-1"/>
+            <button type="button" class="btn-secondary text-sm" onclick="copyShare(this)">Copy</button>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if is_passenger or is_rider %}
+    <div class="page-card">
+        <h3 class="font-bold text-lg mb-1" style="color: var(--text-primary);">Report a problem</h3>
+        <p class="text-sm mb-3" style="color: var(--text-secondary);">Reports go to the SafeRide admins. For emergencies call 999.</p>
+        {% for incident in trip.incidents if incident.reporter_id == current_user.id %}
+        <div class="rounded-lg px-3 py-2 mb-2 text-sm" style="background: var(--bg); color: var(--text-secondary);">
+            <strong>{{ incident.category }}</strong> · {{ incident.created_at | bdtime }} · {{ incident.status | capitalize }}
+        </div>
+        {% endfor %}
+        <form action="{{ base }}/report" method="POST" class="space-y-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <select name="category" required class="input-field">
+                <option value="" disabled selected>What happened?</option>
+                {% for c in categories %}<option>{{ c }}</option>{% endfor %}
+            </select>
+            <textarea name="description" rows="3" minlength="10" maxlength="2000" required placeholder="Describe what happened" class="input-field"></textarea>
+            <button type="submit" class="btn-secondary text-sm">Submit report</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function copyShare(btn) {
+    const input = document.getElementById('shareUrl');
+    input.select();
+    navigator.clipboard.writeText(input.value).then(() => { btn.textContent = 'Copied'; });
+}
+</script>
+{% endblock %}

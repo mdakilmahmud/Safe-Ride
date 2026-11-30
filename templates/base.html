@@ -3,8 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SafeRide</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <title>{% block title %}Safety layer for motorcycle rides{% endblock %} · SafeRide</title>
+    <meta name="description" content="SafeRide adds a digital safety layer to informal motorcycle rides in Bangladesh."/>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}"/>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.css') }}"/>
     <style>
         /* ── Theme Variables ── */
         [data-theme="light"] {
@@ -150,6 +152,18 @@
             text-align: center;
         }
         .btn-green:hover { background: #15803d; box-shadow: 0 0 16px rgba(22,163,74,0.35); transform: translateY(-1px); }
+        .btn-danger {
+            background: #dc2626;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 14px;
+            border: none;
+            cursor: pointer;
+            display: inline-block;
+        }
+        .btn-danger:hover { background: #b91c1c; }
         .gradient-text {
             background: linear-gradient(135deg, #1d4ed8, #3b82f6, #06b6d4);
             -webkit-background-clip: text;
@@ -281,7 +295,11 @@
                 <a href="/trip" class="nav-link">Log Trip</a>
                 <a href="/history" class="nav-link">History</a>
                 <a href="/dashboard" class="nav-link">Dashboard</a>
-                <a href="/logout" class="nav-btn-logout">Logout</a>
+                {% if current_user.is_admin %}<a href="/admin" class="nav-link">Admin</a>{% endif %}
+                <form action="/logout" method="POST" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <button type="submit" class="nav-btn-logout" style="border:none; cursor:pointer;">Logout</button>
+                </form>
             {% else %}
                 <a href="/login" class="nav-btn-login">Login</a>
                 <a href="/signup" class="nav-btn-signup">Sign Up</a>

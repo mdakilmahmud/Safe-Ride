@@ -1,0 +1,290 @@
+import io
+import secrets
+
+import qrcode
+from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, session, url_for
+from flask_login import current_user, login_required, logout_user
+from PIL import Image, ImageOps, UnidentifiedImageError
+from sqlalchemy.exc import IntegrityError
+
+from ..extensions import bcrypt, db, limiter
+from ..models import (PassengerProfile, RiderProfile, Trip, User, generate_passenger_code, generate_rider_code)
+from ..utils import (GENDERS, PLATE_AREAS, PLATE_CATEGORIES, PLATE_NUMBER_RE, is_strong_password, is_valid_phone,
+                     normalize_email, parse_coordinate, utcnow)
+
+bp = Blueprint('account', __name__)
+
+
+def _update_role(user):
+    has_rider, has_passenger = bool(user.rider_profile), bool(user.passenger_profile)
+    user.role = 'both' if has_rider and has_passenger else 'rider' if has_rider else 'passenger' if has_passenger else 'none'
+
+
+@bp.route('/choose-role')
+@login_required
+def choose_role():
+    return render_template('choose_role.html')
+
+
+@bp.route('/register-rider', methods=['GET', 'POST'])
+@login_required
+def register_rider():
+    if current_user.rider_profile:
+        flash('You already have a rider profile.', 'error')
+        return redirect(url_for('account.dashboard'))
+
+    if request.method == 'POST':
+        form = request.form
+        bike_brand = form.get('bike_brand', '').strip()[:100]
+        bike_model = form.get('bike_model', '').strip()[:100]
+        plate_area = form.get('plate_area', '').strip()
+        plate_category = form.get('plate_category', '').strip()
+        plate_number = form.get('plate_number', '').strip()
+        license_number = form.get('license_number', '').strip().upper()
+        nid_number = form.get('nid_number', '').strip()
+
+        error = None
+        if not all([bike_brand, bike_model, plate_area, plate_category, plate_number, license_number, nid_number]):
+            error = 'Please fill in all rider registration fields.'
+        elif plate_area not in PLATE_AREAS or plate_category not in PLATE_CATEGORIES:
+            error = 'Please choose a valid plate area and category.'
+        elif not PLATE_NUMBER_RE.match(plate_number):
+            error = 'Plate number must look like 12-3456.'
+        elif not (8 <= len(license_number) <= 20 and license_number.isalnum()):
+            error = 'Please enter a valid driving licence number (8-20 letters and digits).'
+        elif not (nid_number.isdigit() and len(nid_number) in (10, 13, 17)):
+            error = 'NID number must be 10, 13 or 17 digits.'
+        elif RiderProfile.query.filter_by(plate_area=plate_area, plate_category=plate_category,
+                                          plate_number=plate_number).first():
+            error = 'This plate is already registered to another rider.'
+
+        if not error:
+            db.session.add(RiderProfile(
+                user_id=current_user.id, bike_brand=bike_brand, bike_model=bike_model,
+                plate_area=plate_area, plate_category=plate_category, plate_number=plate_number,
+                license_number=license_number, nid_number=nid_number,
+                status='pending', rider_code=generate_rider_code(),
+            ))
+            try:
+                db.session.flush()
+                db.session.refresh(current_user)
+                _update_role(current_user)
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                error = 'This plate is already registered to another rider.'
+
+        if error:
+            flash(error, 'error')
+            return render_template('register_rider.html', form=form), 400
+        flash('Rider profile created. It stays marked "Not yet verified" until an admin checks your details.', 'success')
+        return redirect(url_for('account.dashboard'))
+    return render_template('register_rider.html', form={})
+
+
+@bp.route('/register-passenger', methods=['GET', 'POST'])
+@login_required
+def register_passenger():
+    if current_user.passenger_profile:
+        flash('You already have a passenger profile.', 'error')
+        return redirect(url_for('account.dashboard'))
+
+    if request.method == 'POST':
+        address = request.form.get('address', '').strip()[:500]
+        latitude = parse_coordinate(request.form.get('latitude'), 90)
+        longitude = parse_coordinate(request.form.get('longitude'), 180)
+        if not address or latitude is None or longitude is None:
+            flash('Please select a valid location on the map.', 'error')
+            return render_template('register_passenger.html'), 400
+
+        db.session.add(PassengerProfile(
+            user_id=current_user.id, address=address, latitude=latitude, longitude=longitude,
+            passenger_code=generate_passenger_code(),
+        ))
+        db.session.flush()
+        db.session.refresh(current_user)
+        _update_role(current_user)
+        db.session.commit()
+        return redirect(url_for('account.dashboard'))
+    return render_template('register_passenger.html')
+
+
+@bp.route('/dashboard')
+@login_required
+def dashboard():
+    rider = current_user.rider_profile
+    awaiting = []
+    if rider:
+        awaiting = Trip.query.filter_by(rider_id=rider.id, status='pending').order_by(Trip.timestamp.desc()).all()
+    open_trips = (Trip.query.filter(Trip.passenger_user_id == current_user.id, Trip.status.in_(('pending', 'active')))
+                  .order_by(Trip.timestamp.desc()).all())
+    return render_template('dashboard.html', user=current_user, awaiting=awaiting, open_trips=open_trips)
+
+
+# ── Profile photo, stored in the database so it survives redeploys ──
+
+@bp.route('/upload-photo', methods=['POST'])
+@login_required
+@limiter.limit('20 per hour')
+def upload_photo():
+    file = request.files.get('photo')
+    if not file or not file.filename:
+        return redirect(url_for('account.dashboard'))
+    try:
+        # Decoding and re-encoding proves the upload is a real image and strips metadata.
+        image = Image.open(file.stream)
+        image = ImageOps.exif_transpose(image).convert('RGB')
+        image.thumbnail((400, 400))
+        out = io.BytesIO()
+        image.save(out, format='JPEG', quality=85)
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        flash('That file is not a valid image. Please upload a PNG, JPG, GIF, or WEBP image.', 'error')
+        return redirect(url_for('account.dashboard'))
+    current_user.photo_data = out.getvalue()
+    current_user.photo_updated_at = utcnow()
+    db.session.commit()
+    return redirect(url_for('account.dashboard'))
+
+
+def _may_see_photo(owner):
+    """Photos are visible to their owner, admins, and people who shared a trip with the owner."""
+    if owner.id == current_user.id or current_user.is_admin:
+        return True
+    mine, theirs = current_user.rider_profile, owner.rider_profile
+    shared = None
+    if theirs:
+        shared = Trip.query.filter_by(rider_id=theirs.id, passenger_user_id=current_user.id).first()
+    if not shared and mine:
+        shared = Trip.query.filter_by(rider_id=mine.id, passenger_user_id=owner.id).first()
+    return shared is not None
+
+
+@bp.route('/photo/<int:user_id>')
+@login_required
+@limiter.exempt
+def photo(user_id):
+    user = db.session.get(User, user_id)
+    if not user or not user.photo_data or not _may_see_photo(user):
+        abort(404)
+    return send_file(io.BytesIO(user.photo_data), mimetype='image/jpeg', max_age=300)
+
+
+@bp.route('/qr/me.png')
+@login_required
+@limiter.exempt
+def my_qr():
+    if not current_user.rider_profile:
+        abort(404)
+    out = io.BytesIO()
+    qrcode.make(current_user.rider_profile.rider_code).save(out, format='PNG')
+    out.seek(0)
+    return send_file(out, mimetype='image/png', max_age=3600)
+
+
+# ── Profile settings ──
+
+@bp.route('/profile', methods=['GET', 'POST'])
+@login_required
+def profile():
+    if request.method == 'POST':
+        form = request.form
+        first_name = form.get('first_name', '').strip()[:50]
+        last_name = form.get('last_name', '').strip()[:50]
+        gender = form.get('gender', '').strip()
+        emergency_name = form.get('emergency_name', '').strip()[:100]
+        emergency_phone = form.get('emergency_phone', '').strip()
+        emergency_email_raw = form.get('emergency_email', '').strip()
+        emergency_email = normalize_email(emergency_email_raw) if emergency_email_raw else None
+
+        error = None
+        if not first_name or not last_name:
+            error = 'First and last name are required.'
+        elif gender not in GENDERS:
+            error = 'Please select a gender.'
+        elif emergency_phone and not is_valid_phone(emergency_phone):
+            error = 'Emergency contact phone must be a valid Bangladeshi mobile number.'
+        elif emergency_email_raw and not emergency_email:
+            error = 'Emergency contact email is not valid.'
+        elif (emergency_phone or emergency_email) and not emergency_name:
+            error = 'Please add a name for your emergency contact.'
+        if error:
+            flash(error, 'error')
+            return render_template('profile.html', form=form), 400
+
+        current_user.first_name = first_name
+        current_user.last_name = last_name
+        current_user.gender = gender
+        current_user.emergency_name = emergency_name or None
+        current_user.emergency_phone = emergency_phone or None
+        current_user.emergency_email = emergency_email
+        db.session.commit()
+        flash('Profile updated.', 'success')
+        return redirect(url_for('account.profile'))
+
+    u = current_user
+    return render_template('profile.html', form={
+        'first_name': u.first_name, 'last_name': u.last_name, 'gender': u.gender or '',
+        'emergency_name': u.emergency_name or '', 'emergency_phone': u.emergency_phone or '',
+        'emergency_email': u.emergency_email or '',
+    })
+
+
+@bp.route('/profile/password', methods=['POST'])
+@login_required
+@limiter.limit('10 per hour')
+def change_password():
+    new = request.form.get('new_password', '')
+    if not current_user.check_password(request.form.get('current_password', '')):
+        flash('Your current password is not correct.', 'error')
+    elif not is_strong_password(new):
+        flash('Password must be at least 8 characters and include both letters and numbers.', 'error')
+    elif new != request.form.get('confirm_password', ''):
+        flash('Passwords do not match.', 'error')
+    else:
+        current_user.password = bcrypt.generate_password_hash(new).decode('utf-8')
+        db.session.commit()
+        flash('Password changed.', 'success')
+    return redirect(url_for('account.profile'))
+
+
+@bp.route('/profile/delete', methods=['POST'])
+@login_required
+@limiter.limit('10 per hour')
+def delete_account():
+    user = current_user._get_current_object()
+    if not user.check_password(request.form.get('password', '')):
+        flash('Password is not correct. Your account was not deleted.', 'error')
+        return redirect(url_for('account.profile'))
+
+    rider = user.rider_profile
+    open_filter = Trip.status.in_(('pending', 'active'))
+    has_open = Trip.query.filter(Trip.passenger_user_id == user.id, open_filter).first() or (
+        rider and Trip.query.filter(Trip.rider_id == rider.id, open_filter).first())
+    if has_open:
+        flash('Finish or cancel your open trips before deleting your account.', 'error')
+        return redirect(url_for('account.profile'))
+
+    # Trip records are safety evidence for the other party, so they are kept but stripped of this
+    # person's details.
+    Trip.query.filter_by(passenger_user_id=user.id).update(
+        {'passenger_name': 'Deleted user', 'passenger_phone': '', 'passenger_user_id': None})
+    if user.passenger_profile:
+        db.session.delete(user.passenger_profile)
+    if rider:
+        rider.status = 'suspended'
+        rider.plate_area = rider.plate_category = rider.plate_number = None
+        rider.license_number = rider.nid_number = None
+    user.email = f'deleted-{user.id}@deleted.invalid'
+    user.phone = f'deleted-{user.id}'
+    user.first_name, user.last_name = 'Deleted', 'user'
+    user.gender = None
+    user.password = bcrypt.generate_password_hash(secrets.token_hex(16)).decode('utf-8')
+    user.photo_data = user.photo_updated_at = None
+    user.emergency_name = user.emergency_phone = user.emergency_email = None
+    user.account_status = 'deleted'
+    db.session.commit()
+
+    logout_user()
+    session.clear()
+    flash('Your account has been deleted.', 'success')
+    return redirect(url_for('main.home'))

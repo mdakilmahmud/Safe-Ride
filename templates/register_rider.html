@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Rider registration{% endblock %}
 {% block content %}
 
 <div class="min-h-screen flex items-center justify-center px-4 py-12" style="background: var(--bg);">
@@ -19,7 +20,7 @@
                 {% endif %}
 
                 <select name="bike_brand" id="bike_brand" required class="input-field">
-                    <option value="" disabled selected>Select Bike Brand</option>
+                    <option value="" disabled {% if not form.get('bike_brand') %}selected{% endif %}>Select Bike Brand</option>
                     <option>Honda</option><option>Yamaha</option><option>Suzuki</option>
                     <option>TVS</option><option>Bajaj</option><option>Hero</option>
                     <option>Kawasaki</option><option>KTM</option><option>Lifan</option>
@@ -54,9 +55,17 @@
                             <option value="হ">হ (50cc–125cc)</option>
                             <option value="ল">ল (135cc+)</option>
                         </select>
-                        <input type="text" name="plate_number" id="plate_number" placeholder="XX-XXXX" maxlength="7" required class="input-field text-sm"/>
+                        <input type="text" name="plate_number" id="plate_number" value="{{ form.get('plate_number', '') }}" placeholder="XX-XXXX" maxlength="7" required class="input-field text-sm"/>
                     </div>
                     <p class="text-red-500 text-xs mt-1 hidden" id="plate_error">Please enter a valid format: XX-XXXX</p>
+                </div>
+
+                <div>
+                    <input type="text" name="license_number" value="{{ form.get('license_number', '') }}" placeholder="Driving Licence Number" maxlength="20" required class="input-field"/>
+                </div>
+                <div>
+                    <input type="text" name="nid_number" value="{{ form.get('nid_number', '') }}" placeholder="National ID (NID) Number" inputmode="numeric" maxlength="17" required class="input-field"/>
+                    <p class="text-xs mt-1" style="color: var(--text-muted);">Used only by SafeRide admins to verify you. Passengers never see your licence or NID.</p>
                 </div>
 
                 <button type="submit" class="btn-primary w-full py-3">Complete Rider Registration</button>
@@ -106,6 +115,17 @@ document.getElementById('bike_brand').addEventListener('change', function () {
         modelSelect.appendChild(opt);
     });
 });
+
+// Restore the previous choices after a validation error.
+const previous = {{ {'brand': form.get('bike_brand', ''), 'model': form.get('bike_model', ''), 'area': form.get('plate_area', ''), 'category': form.get('plate_category', '')} | tojson }};
+if (previous.brand) {
+    const brand = document.getElementById('bike_brand');
+    brand.value = previous.brand;
+    brand.dispatchEvent(new Event('change'));
+    document.getElementById('bike_model').value = previous.model;
+}
+if (previous.area) document.getElementById('plate_area').value = previous.area;
+if (previous.category) document.getElementById('plate_category').value = previous.category;
 
 document.getElementById('plate_number').addEventListener('input', function () {
     let val = this.value.replace(/[^0-9]/g, '');

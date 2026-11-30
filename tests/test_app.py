@@ -1,0 +1,322 @@
+import io
+
+from PIL import Image
+
+from saferide import mailer
+from saferide.extensions import db
+from saferide.models import RiderProfile, Trip, User
+from tests.conftest import PASSWORD, become_rider, last_code, login, logout, new_client, signup
+
+
+def make_trip(app, fare='120'):
+    """A rider and a passenger with one pending trip. Returns (rider client, passenger client, trip code)."""
+    rider, passenger = new_client(app), new_client(app)
+    signup(rider, 'rider@example.com', '01711111111', 'Rina')
+    assert become_rider(rider).status_code == 302
+    signup(passenger, 'pax@example.com', '01811111111', 'Pia')
+    with app.app_context():
+        code = RiderProfile.query.one().rider_code
+    r = passenger.post('/trip', data={'rider_code': code, 'destination': 'Dhanmondi', 'fare': fare})
+    assert r.status_code == 302, r.get_data(as_text=True)
+    return rider, passenger, r.headers['Location'].rsplit('/', 1)[-1]
+
+
+# ── Signup and OTP ──
+
+def test_otp_is_emailed_and_never_shown(client):
+    signup(client, 'New@Example.com', '01711111111', verify=False)
+    assert mailer.outbox[-1]['to'] == 'new@example.com'
+    page = client.get('/verify-otp').get_data(as_text=True)
+    assert last_code() not in page and 'Demo Mode' not in page
+
+
+def test_signup_fails_without_email_delivery(app, client):
+    app.config['MAIL_BACKEND'] = 'auto'
+    r = client.post('/signup', data={
+        'first_name': 'A', 'last_name': 'B', 'email': 'a@example.com', 'phone': '01711111111', 'gender': 'Male',
+        'password': PASSWORD, 'confirm_password': PASSWORD,
+    }, follow_redirects=True)
+    assert 'Demo Mode' not in r.get_data(as_text=True)
+    with app.app_context():
+        assert not User.query.filter_by(is_verified=True).count()
+
+
+def test_wrong_otp_is_capped(app, client):
+    signup(client, 'a@example.com', '01711111111', verify=False)
+    code = last_code()
+    wrong = '000000' if code != '000000' else '111111'
+    for _ in range(5):
+        client.post('/verify-otp', data={'otp': wrong})
+    client.post('/verify-otp', data={'otp': code})
+    with app.app_context():
+        assert not User.query.one().is_verified
+
+
+def test_signup_validation(client):
+    base = {'first_name': 'A', 'last_name': 'B', 'email': 'a@example.com', 'phone': '01711111111',
+            'gender': 'Male', 'password': PASSWORD, 'confirm_password': PASSWORD}
+    for field, value in (('phone', '12345678901'), ('phone', '01211111111'), ('email', 'nope'),
+                         ('password', 'short1'), ('gender', 'x')):
+        r = client.post('/signup', data={**base, field: value})
+        assert r.status_code == 400, (field, value)
+        assert 'value="A"' in r.get_data(as_text=True)  # input is kept
+
+
+def test_unverified_signup_does_not_squat(app, client):
+    signup(client, 'a@example.com', '01711111111', 'Squatter', verify=False)
+    other = new_client(app)
+    signup(other, 'A@example.com', '01711111111', 'Owner')
+    with app.app_context():
+        assert User.query.one().first_name == 'Owner'
+
+
+def test_duplicate_verified_account_rejected(app, client):
+    signup(client, 'a@example.com', '01711111111')
+    other = new_client(app)
+    r = other.post('/signup', data={'first_name': 'A', 'last_name': 'B', 'email': 'A@EXAMPLE.com',
+                                    'phone': '01911111111', 'gender': 'Male', 'password': PASSWORD,
+                                    'confirm_password': PASSWORD})
+    assert r.status_code == 400
+
+
+# ── Login ──
+
+def test_login_lockout(app, client):
+    signup(client, 'a@example.com', '01711111111')
+    logout(client)
+    for _ in range(5):
+        login(client, 'a@example.com', 'wrong-pass-1')
+    login(client, 'a@example.com')
+    assert client.get('/dashboard').status_code == 302
+    with app.app_context():
+        assert User.query.one().locked_until is not None
+
+
+def test_login_by_phone_and_safe_redirect(client):
+    signup(client, 'a@example.com', '01711111111')
+    logout(client)
+    r = client.post('/login?next=https://evil.example/', data={'identifier': '01711111111', 'password': PASSWORD})
+    assert r.status_code == 302 and 'evil' not in r.headers['Location']
+    assert client.get('/dashboard').status_code == 200
+
+
+def test_logout_requires_post(client):
+    signup(client, 'a@example.com', '01711111111')
+    assert client.get('/logout').status_code == 405
+
+
+def test_password_reset(client):
+    signup(client, 'a@example.com', '01711111111')
+    logout(client)
+    client.post('/forgot-password', data={'email': 'a@example.com'})
+    link = [w for w in mailer.outbox[-1]['body'].split() if '/reset-password/' in w][0]
+    path = '/' + link.split('/', 3)[3]
+    assert client.post(path, data={'password': 'new-pass-456', 'confirm_password': 'new-pass-456'}).status_code == 302
+    assert client.get(path).status_code == 302  # single use
+    login(client, 'a@example.com', 'new-pass-456')
+    assert client.get('/dashboard').status_code == 200
+
+
+def test_forgot_password_does_not_reveal_accounts(client):
+    before = len(mailer.outbox)
+    r = client.post('/forgot-password', data={'email': 'nobody@example.com'}, follow_redirects=True)
+    assert r.status_code == 200 and len(mailer.outbox) == before
+
+
+# ── Riders ──
+
+def test_rider_registration_validates_and_plates_are_unique(app, client):
+    signup(client, 'a@example.com', '01711111111')
+    assert become_rider(client, plate='abc').status_code == 400
+    assert become_rider(client).status_code == 302
+    other = new_client(app)
+    signup(other, 'b@example.com', '01811111111')
+    assert become_rider(other).status_code == 400
+    with app.app_context():
+        rider = RiderProfile.query.one()
+        assert rider.status == 'pending' and rider.rider_code.startswith('SR-')
+
+
+def test_dashboard_shows_bike_and_plate(client):
+    signup(client, 'a@example.com', '01711111111')
+    become_rider(client)
+    page = client.get('/dashboard').get_data(as_text=True)
+    assert 'Honda CB Hornet' in page and '12-3456' in page and 'Not yet verified' in page
+    assert client.get('/qr/me.png').mimetype == 'image/png'
+
+
+# ── Trips ──
+
+def test_trip_needs_rider_confirmation(app):
+    rider, passenger, code = make_trip(app)
+    with app.app_context():
+        trip = Trip.query.one()
+        assert trip.status == 'pending' and trip.passenger_name == 'Pia User' and str(trip.fare) == '120.00'
+    passenger.post(f'/trips/{code}/confirm')  # only the rider can confirm
+    with app.app_context():
+        assert Trip.query.one().status == 'pending'
+    assert rider.post(f'/trips/{code}/confirm').status_code == 302
+    assert passenger.post(f'/trips/{code}/complete').status_code == 302
+    with app.app_context():
+        trip = Trip.query.one()
+        assert trip.status == 'completed' and trip.ended_at
+
+
+def test_passenger_identity_cannot_be_forged(app):
+    rider, passenger, _ = make_trip(app)
+    with app.app_context():
+        code = RiderProfile.query.one().rider_code
+    passenger.post('/trip', data={'rider_code': code, 'destination': 'X', 'fare': '50',
+                                  'passenger_name': 'Someone Else', 'passenger_phone': '01999999999'})
+    with app.app_context():
+        assert {t.passenger_name for t in Trip.query.all()} == {'Pia User'}
+
+
+def test_cannot_log_trip_with_self_or_bad_input(app):
+    rider, passenger, _ = make_trip(app)
+    with app.app_context():
+        code = RiderProfile.query.one().rider_code
+    assert rider.post('/trip', data={'rider_code': code, 'destination': 'X', 'fare': '50'}).status_code == 400
+    for fare in ('-5', '0', 'abc', '9999999', 'nan'):
+        assert passenger.post('/trip', data={'rider_code': code, 'destination': 'X', 'fare': fare}).status_code == 400
+    r = passenger.post('/trip', data={'rider_code': 'SR-00000000', 'destination': 'Keep me', 'fare': '50'})
+    assert r.status_code == 400 and 'Keep me' in r.get_data(as_text=True)
+
+
+def test_history_and_trip_pages_are_private(app):
+    rider, passenger, code = make_trip(app)
+    stranger = new_client(app)
+    signup(stranger, 'x@example.com', '01911111111', 'Stranger')
+    assert 'Dhanmondi' not in stranger.get('/history').get_data(as_text=True)
+    assert stranger.get(f'/trips/{code}').status_code == 404
+    assert stranger.post(f'/trips/{code}/sos').status_code == 404
+    assert 'Dhanmondi' in passenger.get('/history').get_data(as_text=True)
+    assert 'Dhanmondi' in rider.get('/history').get_data(as_text=True)
+    assert new_client(app).get('/history').status_code == 302
+
+
+def test_share_link_is_read_only_and_hides_phone(app):
+    rider, passenger, code = make_trip(app)
+    with app.app_context():
+        token = Trip.query.one().share_token
+    anon = new_client(app)
+    page = anon.get(f'/share/{token}').get_data(as_text=True)
+    assert 'Rina User' in page and '12-3456' in page
+    assert '01811111111' not in page and '01711111111' not in page
+    assert anon.get('/share/wrong-token').status_code == 404
+
+
+def test_sos_emails_emergency_contact(app):
+    rider, passenger, code = make_trip(app)
+    passenger.post('/profile', data={'first_name': 'Pia', 'last_name': 'User', 'gender': 'Female',
+                                     'emergency_name': 'Mum', 'emergency_email': 'mum@example.com'})
+    rider.post(f'/trips/{code}/confirm')
+    assert passenger.post(f'/trips/{code}/sos').status_code == 302
+    mail = mailer.outbox[-1]
+    assert mail['to'] == 'mum@example.com' and '12-3456' in mail['body'] and '/share/' in mail['body']
+    with app.app_context():
+        assert Trip.query.one().sos_at
+
+
+def test_incident_report_reaches_admin(app):
+    rider, passenger, code = make_trip(app)
+    r = passenger.post(f'/trips/{code}/report', data={'category': 'Unsafe riding',
+                                                      'description': 'Rider ran two red lights.'})
+    assert r.status_code == 302
+    admin = new_client(app)
+    signup(admin, 'admin@example.com', '01611111111', 'Admin')
+    assert 'Rider ran two red lights.' in admin.get('/admin').get_data(as_text=True)
+
+
+# ── Admin ──
+
+def test_admin_panel_is_restricted_and_can_verify_and_suspend(app):
+    rider, passenger, code = make_trip(app)
+    assert passenger.get('/admin').status_code in (403, 404)
+    admin = new_client(app)
+    signup(admin, 'admin@example.com', '01611111111', 'Admin')
+    with app.app_context():
+        rider_id, rider_code, rider_user = RiderProfile.query.one().id, RiderProfile.query.one().rider_code, \
+            RiderProfile.query.one().user_id
+    assert admin.post(f'/admin/riders/{rider_id}/verify').status_code == 302
+    assert 'Verified rider' in passenger.get(f'/trips/{code}').get_data(as_text=True)
+
+    admin.post(f'/admin/riders/{rider_id}/suspend')
+    r = passenger.post('/trip', data={'rider_code': rider_code, 'destination': 'X', 'fare': '50'})
+    assert r.status_code == 400
+
+    admin.post(f'/admin/users/{rider_user}/suspend')
+    assert rider.get('/dashboard').status_code == 302  # suspended accounts are signed out
+
+
+# ── Photos and account ──
+
+def _png():
+    buf = io.BytesIO()
+    Image.new('RGB', (40, 40), 'red').save(buf, 'PNG')
+    buf.seek(0)
+    return buf
+
+
+def test_photo_upload_checks_content_and_access(app):
+    rider, passenger, code = make_trip(app)
+    bad = rider.post('/upload-photo', data={'photo': (io.BytesIO(b'<script>alert(1)</script>'), 'x.png')},
+                     content_type='multipart/form-data', follow_redirects=True)
+    assert 'has_photo' not in bad.get_data(as_text=True)
+    with app.app_context():
+        assert not User.query.filter_by(email='rider@example.com').one().photo_data
+    rider.post('/upload-photo', data={'photo': (_png(), 'me.png')}, content_type='multipart/form-data')
+    with app.app_context():
+        uid = User.query.filter_by(email='rider@example.com').one().id
+    assert rider.get(f'/photo/{uid}').mimetype == 'image/jpeg'
+    assert passenger.get(f'/photo/{uid}').status_code == 200  # shares a trip
+    stranger = new_client(app)
+    signup(stranger, 'x@example.com', '01911111111')
+    assert stranger.get(f'/photo/{uid}').status_code == 404
+
+
+def test_delete_account_anonymises_trips(app):
+    rider, passenger, code = make_trip(app)
+    passenger.post('/profile/delete', data={'password': PASSWORD})  # blocked while a trip is open
+    passenger.post(f'/trips/{code}/cancel')
+    passenger.post('/profile/delete', data={'password': 'wrong'})
+    with app.app_context():
+        assert User.query.filter_by(email='pax@example.com').count() == 1
+    assert passenger.post('/profile/delete', data={'password': PASSWORD}).status_code == 302
+    with app.app_context():
+        trip = Trip.query.one()
+        assert 'Pia' not in trip.passenger_name and '01811111111' not in (trip.passenger_phone or '')
+        assert not User.query.filter_by(email='pax@example.com').count()
+    assert login(passenger, 'pax@example.com').status_code != 302
+    again = new_client(app)
+    signup(again, 'pax@example.com', '01811111111')  # email and phone are free again
+
+
+# ── Hardening ──
+
+def test_security_headers_and_cookies(app, client):
+    r = client.get('/')
+    for header in ('Content-Security-Policy', 'X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy'):
+        assert header in r.headers
+    assert 'cdn.tailwindcss.com' not in r.get_data(as_text=True)
+    assert app.config['SESSION_COOKIE_HTTPONLY'] and app.config['SESSION_COOKIE_SAMESITE'] == 'Lax'
+    assert client.get('/nope').status_code == 404
+
+
+def test_csrf_is_enforced(app):
+    app.config['WTF_CSRF_ENABLED'] = True
+    assert app.test_client().post('/login', data={'identifier': 'a', 'password': 'b'}).status_code == 400
+
+
+def test_public_pages_render(client):
+    for path in ('/', '/about', '/changelog', '/login', '/signup', '/forgot-password', '/robots.txt'):
+        assert client.get(path).status_code == 200, path
+
+
+def test_logged_in_pages_render(app):
+    rider, passenger, code = make_trip(app)
+    for c in (rider, passenger):
+        for path in ('/dashboard', '/profile', '/history', '/trip', f'/trips/{code}', '/choose-role'):
+            assert c.get(path).status_code == 200, path
+    assert passenger.get('/register-rider').status_code == 200
+    assert rider.get('/register-passenger').status_code == 200
