@@ -2,6 +2,7 @@ from functools import wraps
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import or_
 
 from ..extensions import db
 from ..models import IncidentReport, RiderProfile, Trip, User
@@ -31,11 +32,20 @@ admin_required = _requires('is_admin')
 @staff_required
 def panel():
     users = User.query.filter(User.account_status != 'deleted')
+    q = request.args.get('q', '').strip()[:100]
+    listed = users
+    if q:
+        like = f'%{q.lower()}%'
+        listed = users.filter(or_(
+            User.email.ilike(like), User.phone.ilike(like),
+            (User.first_name + ' ' + User.last_name).ilike(like),
+        ))
     return render_template(
         'admin.html',
         riders=RiderProfile.query.join(User).filter(User.account_status != 'deleted')
         .order_by(RiderProfile.status, RiderProfile.id.desc()).all(),
-        users=users.order_by(User.id.desc()).limit(500).all(),
+        users=listed.order_by(User.id.desc()).limit(200).all(),
+        q=q,
         incidents=IncidentReport.query.order_by(IncidentReport.status, IncidentReport.created_at.desc()).limit(200).all(),
         sos_trips=Trip.query.filter(Trip.sos_at.isnot(None)).order_by(Trip.sos_at.desc()).limit(50).all(),
         counts={
@@ -56,6 +66,9 @@ def rider_action(rider_id, action):
     rider = db.session.get(RiderProfile, rider_id)
     if not rider or action not in RIDER_ACTIONS:
         abort(404)
+    if action == 'verify' and not rider.has_documents:
+        flash('This rider has not submitted a licence and NID yet, so they cannot be verified.', 'error')
+        return redirect(url_for('admin.panel'))
     rider.status = RIDER_ACTIONS[action]
     rider.reviewed_at = utcnow()
     db.session.commit()

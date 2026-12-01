@@ -98,6 +98,10 @@ class RiderProfile(db.Model):
     trips = db.relationship('Trip', backref='rider', lazy=True, order_by='Trip.timestamp.desc()')
 
     @property
+    def has_documents(self):
+        return bool(self.license_number and self.nid_number)
+
+    @property
     def plate(self):
         if not self.plate_number:
             return '—'

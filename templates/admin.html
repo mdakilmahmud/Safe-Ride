@@ -68,11 +68,11 @@
                 <div style="flex: 1 1 320px;">
                     <p class="row-main">{{ rider.user.full_name }} <span class="plate plate-sm" style="margin: 0 6px;">{{ rider.rider_code }}</span> {{ rider_status(rider) }}</p>
                     <p class="row-sub">{{ rider.user.phone }} · {{ rider.bike_model }} · {{ rider.plate }}</p>
-                    <p class="row-sub">Licence <span class="mono">{{ rider.license_number or 'not provided' }}</span> · NID <span class="mono">{{ rider.nid_number or 'not provided' }}</span></p>
+                    {% if can_moderate %}<p class="row-sub">Licence <span class="mono">{{ rider.license_number or 'not provided' }}</span> · NID <span class="mono">{{ rider.nid_number or 'not provided' }}</span></p>{% endif %}
                 </div>
                 {% if can_moderate %}
                 <div class="flex gap-2">
-                    {% if rider.status != 'verified' %}{{ post_button('/admin/riders/' ~ rider.id ~ '/verify', 'Verify', 'btn-primary') }}{% endif %}
+                    {% if rider.status != 'verified' and rider.has_documents %}{{ post_button('/admin/riders/' ~ rider.id ~ '/verify', 'Verify', 'btn-primary') }}{% endif %}
                     {% if rider.status == 'pending' %}{{ post_button('/admin/riders/' ~ rider.id ~ '/reject', 'Reject', 'btn-secondary') }}{% endif %}
                     {% if rider.status == 'verified' %}{{ post_button('/admin/riders/' ~ rider.id ~ '/suspend', 'Suspend', 'btn-danger', 'Suspend this rider?') }}{% endif %}
                 </div>
@@ -88,6 +88,11 @@
             {% if current_user.is_admin %}Give someone a staff role to let them help run the site. Moderators verify riders and suspend accounts; support agents only review and resolve reports.
             {% else %}Only the admin can change staff roles.{% endif %}
         </p>
+        <form action="/admin#users" method="GET" class="flex gap-2 mb-5" role="search">
+            <input type="search" name="q" value="{{ q }}" placeholder="Search by name, email or phone" aria-label="Search users" class="input flex-1"/>
+            <button type="submit" class="btn btn-ghost">Search</button>
+        </form>
+        {% if users | length < counts.users and not q %}<p class="hint" style="margin: -8px 0 14px;">Showing the newest {{ users | length }} of {{ counts.users }} accounts. Search to find an older one.</p>{% endif %}
         <div class="rows">
             {% for u in users %}
             <div>
@@ -99,9 +104,9 @@
                     </p>
                     <p class="row-sub" style="overflow-wrap: anywhere;">{{ u.email }} · {{ u.phone }} · {{ 'full access' if u.is_admin and u.role == 'none' else {'none': 'no role yet', 'both': 'rider and passenger'}.get(u.role, u.role) }}</p>
                 </div>
-                {% if u.id != current_user.id and not u.is_admin %}
+                {% if u.id != current_user.id %}
                 <div class="flex gap-2 flex-wrap items-center">
-                    {% if current_user.is_admin and u.is_verified %}
+                    {% if current_user.is_admin and u.is_verified and not u.is_admin %}
                     <form action="/admin/users/{{ u.id }}/staff-role" method="POST" class="flex gap-2 items-center">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                         <select name="staff_role" aria-label="Staff role for {{ u.full_name }}" class="input" style="width: auto; padding: 6px 8px; font-size: 14px;">
@@ -120,7 +125,7 @@
                 </div>
                 {% endif %}
             </div>
-            {% endfor %}
+            {% else %}<p class="empty">No accounts match that search.</p>{% endfor %}
         </div>
     </section>
 </div>

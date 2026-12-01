@@ -355,12 +355,28 @@ def test_support_can_review_but_not_moderate(app):
     assert helper.post(f"/admin/riders/{ids['rider']}/verify").status_code == 404
     assert helper.post(f"/admin/users/{ids['rider_user']}/suspend").status_code == 404
 
+    assert 'DK1234567L00001' not in page.get_data(as_text=True)  # licence and NID are for verifiers only
+    assert 'DK1234567L00001' in admin.get('/admin').get_data(as_text=True)
+
     passenger.post(f'/trips/{code}/report', data={'category': 'Fare dispute', 'description': 'Asked for double the fare.'})
     with app.app_context():
         from saferide.models import IncidentReport
         incident_id = IncidentReport.query.one().id
     assert helper.post(f'/admin/incidents/{incident_id}/resolve').status_code == 302
 
+
+def test_rider_without_documents_cannot_be_verified_and_users_are_searchable(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    with app.app_context():
+        rider = db.session.get(RiderProfile, ids['rider'])
+        rider.license_number = rider.nid_number = None
+        db.session.commit()
+    admin.post(f"/admin/riders/{ids['rider']}/verify")
+    with app.app_context():
+        assert db.session.get(RiderProfile, ids['rider']).status == 'pending'
+
+    found = admin.get('/admin?q=helper@').get_data(as_text=True)
+    assert 'helper@example.com' in found and f"/admin/users/{ids['rider_user']}/staff-role" not in found
 
 # ── Photos and account ──
 
