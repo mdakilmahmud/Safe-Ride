@@ -103,9 +103,8 @@ def rider_details():
         flash(error, 'error')
     else:
         rider.license_number, rider.nid_number = license_number, nid_number
-        rider.status = 'pending'  # a rider rejected for missing documents goes back into review
         db.session.commit()
-        flash('Details saved. An admin will review them.', 'success')
+        flash('Details saved. A moderator will review them.', 'success')
     return redirect(url_for('account.dashboard'))
 
 
