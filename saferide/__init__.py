@@ -22,8 +22,10 @@ def _env_bool(name, default=False):
 def _database_uri():
     uri = os.environ.get('DATABASE_URL') or 'sqlite:///saferide.db'
     # Render and Heroku hand out postgres:// URLs, which SQLAlchemy 2 rejects.
-    if uri.startswith('postgres://'):
-        uri = 'postgresql://' + uri[len('postgres://'):]
+    # Name the driver: SQLAlchemy 2.1 otherwise looks for psycopg 3, which is not installed.
+    for prefix in ('postgres://', 'postgresql://'):
+        if uri.startswith(prefix):
+            uri = 'postgresql+psycopg2://' + uri[len(prefix):]
     return uri
 
 
