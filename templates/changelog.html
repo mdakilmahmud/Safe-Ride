@@ -1,75 +1,54 @@
 {% extends "base.html" %}
 {% block title %}Changelog{% endblock %}
 {% block content %}
+{% macro entry(kind, text) -%}
+<div><span class="badge badge-plain {{ {'New': 'badge-ok', 'Fix': 'badge-danger', 'Design': 'badge-info'}[kind] }}" style="min-width: 58px; justify-content: center;">{{ kind }}</span>
+<span style="flex: 1;">{{ text }}</span></div>
+{%- endmacro %}
+<div class="wrap page" style="max-width: 760px;">
+    <p class="eyebrow mb-3">Changelog</p>
+    <h1 class="page-title">What changed, and when.</h1>
 
-<div class="min-h-screen px-4 py-12" style="background: var(--bg);">
-    <div class="max-w-2xl mx-auto">
-
-        <div class="text-center mb-12">
-            <h1 class="text-3xl font-extrabold mb-2 flex items-center justify-center gap-2" style="color: var(--text-primary);">
-                <span>🔀</span> Change Log
-                <span class="bg-green-600 text-white text-xs font-bold px-2 py-1 rounded-full ml-1">Live</span>
-            </h1>
-            <p class="text-sm" style="color: var(--text-secondary);">Tracking the evolution of the SafeRide platform.</p>
+    <section class="mt-10">
+        <div class="flex items-baseline justify-between gap-3 flex-wrap mb-3">
+            <h2 style="font-size: 22px;">Staff roles and a new interface</h2>
+            <span class="mono muted" style="font-size: 13px;">v1.2 · 1 December 2026</span>
         </div>
-
-        <div class="relative border-l-2 pl-8 space-y-10" style="border-color: var(--card-border);">
-
-            <!-- v1.1 -->
-            <div class="relative">
-                <span class="absolute -left-[41px] top-1 w-3 h-3 bg-blue-500 rounded-full"></span>
-                <p class="text-blue-500 text-sm font-mono mb-3">30 November, 2026</p>
-                <div class="border border-blue-500 rounded-xl p-5" style="background: var(--card-bg);">
-                    <div class="flex items-center justify-between mb-3">
-                        <h3 class="font-bold text-lg" style="color: var(--text-primary);">🛡️ Safety &amp; Security Update</h3>
-                        <span class="bg-blue-500 text-white text-xs font-bold px-2 py-1 rounded">v1.1</span>
-                    </div>
-                    <div class="space-y-2 text-sm" style="color: var(--text-secondary);">
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Verification codes are emailed instead of shown on screen.</p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Riders confirm every trip; trips have a status and can be ended.</p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Share link, SOS button, emergency contact and incident reports.</p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Rider verification by admins, with licence and NID details.</p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span>Password reset, profile settings and account deletion.</p>
-                        <p><span class="bg-red-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">FIX</span>Trip history now shows only your own trips.</p>
-                        <p><span class="bg-red-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">FIX</span>Login lockout, security headers, and data that survives redeploys.</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- v1.0 -->
-            <div class="relative">
-                <span class="absolute -left-[41px] top-1 w-3 h-3 bg-orange-500 rounded-full"></span>
-                <p class="text-orange-500 text-sm font-mono mb-3">30 June, 2026</p>
-                <div class="border border-orange-500 rounded-xl p-5" style="background: var(--card-bg);">
-                    <div class="flex items-center justify-between mb-3">
-                        <h3 class="font-bold text-lg flex items-center gap-2" style="color: var(--text-primary);">
-                            🏍️ SafeRide Launch <span class="text-yellow-400">⭐</span>
-                        </h3>
-                        <span class="bg-orange-500 text-white text-xs font-bold px-2 py-1 rounded">v1.0</span>
-                    </div>
-                    <p class="text-sm mb-3" style="color: var(--text-secondary);">Initial release of the SafeRide platform — a safety verification layer for informal motorcycle rides.</p>
-                    <div class="space-y-2">
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span><span class="text-gray-300 text-sm">Unified signup with OTP verification (email or SMS demo mode).</span></p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span><span class="text-gray-300 text-sm">Rider registration with bike details, BRTA-format plate number, and auto-generated QR code.</span></p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span><span class="text-gray-300 text-sm">Passenger registration with interactive map-based address picker (Leaflet + OpenStreetMap).</span></p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span><span class="text-gray-300 text-sm">Trip logging system with unique Trip ID, fare, destination, and timestamp.</span></p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span><span class="text-gray-300 text-sm">Role-based dashboard supporting Rider, Passenger, or Both, with ride history.</span></p>
-                        <p><span class="bg-green-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">NEW</span><span class="text-gray-300 text-sm">Live hit counter and changelog tracking added to the home page footer.</span></p>
-                        <p><span class="bg-purple-700 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">UX</span><span class="text-gray-300 text-sm">Dark/Light mode toggle with persistent theme across sessions.</span></p>
-                        <p><span class="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">FIX</span><span class="text-gray-300 text-sm">Trip logging and trip history protected behind login.</span></p>
-                        <p><span class="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">FIX</span><span class="text-gray-300 text-sm">Duplicate rider/passenger profile creation prevented.</span></p>
-                        <p><span class="bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded mr-2">FIX</span><span class="text-gray-300 text-sm">Profile photo uploads now validate file type for security.</span></p>
-                    </div>
-                </div>
-            </div>
-
+        <div class="rows" style="font-size: 15px;">
+            {{ entry('New', 'The admin can make a user a moderator or a support agent, and take the role away again.') }}
+            {{ entry('New', 'Moderators verify riders and suspend accounts; support agents review SOS alerts and incident reports.') }}
+            {{ entry('Design', 'Every page redesigned: new typography, a calmer palette, a menu that works on phones.') }}
         </div>
+    </section>
 
-        <div class="text-center mt-12">
-            <a href="/" class="text-blue-400 text-sm hover:underline">← Back to Home</a>
+    <section class="mt-10">
+        <div class="flex items-baseline justify-between gap-3 flex-wrap mb-3">
+            <h2 style="font-size: 22px;">Safety and security update</h2>
+            <span class="mono muted" style="font-size: 13px;">v1.1 · 30 November 2026</span>
         </div>
+        <div class="rows" style="font-size: 15px;">
+            {{ entry('New', 'Verification codes are emailed instead of shown on screen.') }}
+            {{ entry('New', 'Riders confirm every trip; trips have a status and can be ended.') }}
+            {{ entry('New', 'Share link, SOS button, emergency contact and incident reports.') }}
+            {{ entry('New', 'Rider verification by staff, with licence and NID details.') }}
+            {{ entry('New', 'Password reset, profile settings and account deletion.') }}
+            {{ entry('Fix', 'Trip history now shows only your own trips.') }}
+            {{ entry('Fix', 'Login lockout, security headers, and data that survives redeploys.') }}
+        </div>
+    </section>
 
-    </div>
+    <section class="mt-10">
+        <div class="flex items-baseline justify-between gap-3 flex-wrap mb-3">
+            <h2 style="font-size: 22px;">SafeRide launch</h2>
+            <span class="mono muted" style="font-size: 13px;">v1.0 · 30 June 2026</span>
+        </div>
+        <div class="rows" style="font-size: 15px;">
+            {{ entry('New', 'Signup, rider registration with BRTA-format plate number, and a QR code per rider.') }}
+            {{ entry('New', 'Passenger registration with a map-based address picker (Leaflet + OpenStreetMap).') }}
+            {{ entry('New', 'Trip logging with a unique trip ID, fare, destination and timestamp.') }}
+            {{ entry('New', 'Dashboard for riders, passengers or both, with ride history.') }}
+            {{ entry('Design', 'Dark and light mode, remembered between visits.') }}
+        </div>
+    </section>
 </div>
-
 {% endblock %}

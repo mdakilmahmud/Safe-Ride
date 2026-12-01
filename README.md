@@ -43,6 +43,7 @@ Riders register once with their bike details and receive a **unique Rider Code a
 | 👤 Dashboard & Profile | Edit profile, emergency contact, password, photo; delete account |
 | 📊 Trip History | Only the trips you took part in, as passenger or rider |
 | 🛠️ Admin Panel | Verify/suspend riders, suspend users, review SOS alerts and reports |
+| 👥 Staff Roles | The admin can make any verified user a moderator or support agent, and remove the role again |
 | 🌙 Dark / Light Mode | Theme toggle with localStorage persistence |
 
 ---
@@ -58,6 +59,18 @@ Riders register once with their bike details and receive a **unique Rider Code a
 - Uploaded photos are decoded and re-encoded as JPEG, and stored in the database
 - No third-party scripts: Tailwind, Leaflet and jsQR are served from `static/`
 - Secrets come from environment variables only; there is no default `SECRET_KEY`
+
+**Who can do what**
+
+| | Admin | Moderator | Support |
+|---|---|---|---|
+| Open the staff panel, see every trip, SOS alert and report | Yes | Yes | Yes |
+| Resolve incident reports | Yes | Yes | Yes |
+| Verify, reject and suspend riders; suspend ordinary accounts | Yes | Yes | No |
+| Suspend staff accounts | Yes | No | No |
+| Grant and remove staff roles | Yes | No | No |
+
+The admin is whoever owns an address in `ADMIN_EMAILS`; it is not stored in the database and cannot be granted from the site. Everyone else chooses rider or passenger after signing up.
 
 **What "Verified rider" means:** a SafeRide admin has looked at the licence and NID numbers the rider entered. It is a manual check, not an automated BRTA or NID database lookup.
 
@@ -135,7 +148,7 @@ tailwindcss -c tailwind.config.js -i static/css/tailwind.src.css -o static/css/t
 | `SECRET_KEY` | Long random string. Required, or sessions reset on every restart |
 | `DATABASE_URL` | PostgreSQL connection string. Without it data is lost on every redeploy |
 | `RESEND_API_KEY` + `MAIL_FROM`, or `GMAIL_ADDRESS` + `GMAIL_APP_PASSWORD` | Email delivery for OTP, password reset and SOS |
-| `ADMIN_EMAILS` | Comma-separated emails that can open `/admin` |
+| `ADMIN_EMAILS` | The admin's email (comma-separated if more than one). Only these accounts have full access and can grant staff roles |
 | `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere |
 | `PROXY_COUNT` | Reverse proxies in front of the app (1 on Render) |
 | `RATELIMIT_STORAGE_URI` | Optional Redis URL; needed if you run more than one worker |

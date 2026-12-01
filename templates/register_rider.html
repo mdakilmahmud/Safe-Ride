@@ -1,47 +1,37 @@
 {% extends "base.html" %}
 {% block title %}Rider registration{% endblock %}
 {% block content %}
+<div class="wrap-narrow auth">
+    <p class="eyebrow mb-3">Rider</p>
+    <h1 class="page-title">Rider Registration</h1>
+    <p class="muted mb-6">Welcome, {{ current_user.first_name }}. Add your bike and the documents a moderator will check.</p>
 
-<div class="min-h-screen flex items-center justify-center px-4 py-12" style="background: var(--bg);">
-    <div class="w-full max-w-lg animate-fade-up">
-        <div class="text-center mb-8">
-            <div class="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3">🏍️</div>
-            <h2 class="text-3xl font-extrabold mb-1" style="color: var(--text-primary);">Rider Registration</h2>
-            <p class="text-sm" style="color: var(--text-secondary);">Welcome, {{ current_user.first_name }}. Just add your bike details.</p>
-        </div>
+    <form action="/register-rider" method="POST" class="card" id="riderForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
 
-        <div class="page-card">
-            <form action="/register-rider" method="POST" class="space-y-4" id="riderForm">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                {% if error %}
-                <div class="bg-red-50 border border-red-200 text-red-600 rounded-lg px-4 py-2 mb-4 text-sm">
-                    {{ error }}
-                </div>
-                {% endif %}
-
-                <select name="bike_brand" id="bike_brand" required class="input-field">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+            <div class="field">
+                <label class="label" for="bike_brand">Bike brand</label>
+                <select name="bike_brand" id="bike_brand" required class="input">
                     <option value="" disabled {% if not form.get('bike_brand') %}selected{% endif %}>Select Bike Brand</option>
-                    <option>Honda</option><option>Yamaha</option><option>Suzuki</option>
-                    <option>TVS</option><option>Bajaj</option><option>Hero</option>
-                    <option>Kawasaki</option><option>KTM</option><option>Lifan</option>
-                    <option>Runner</option><option>Walton</option><option>Keeway</option>
-                    <option>Benelli</option><option>Royal Enfield</option><option>GPX</option>
-                    <option>Haojue</option><option>Zontes</option><option>CFMOTO</option>
-                    <option>Ducati</option><option>Aprilia</option><option>Vespa</option>
-                    <option>Piaggio</option><option>H Power</option><option>Speeder</option>
-                    <option>Roadmaster</option><option>Regal Raptor</option><option>Dayun</option>
+                    <option>Honda</option><option>Yamaha</option><option>Suzuki</option> <option>TVS</option><option>Bajaj</option><option>Hero</option> <option>Kawasaki</option><option>KTM</option><option>Lifan</option> <option>Runner</option><option>Walton</option><option>Keeway</option> <option>Benelli</option><option>Royal Enfield</option><option>GPX</option> <option>Haojue</option><option>Zontes</option><option>CFMOTO</option> <option>Ducati</option><option>Aprilia</option><option>Vespa</option> <option>Piaggio</option><option>H Power</option><option>Speeder</option> <option>Roadmaster</option><option>Regal Raptor</option><option>Dayun</option>
                 </select>
-
-                <select name="bike_model" id="bike_model" required class="input-field">
+            </div>
+            <div class="field">
+                <label class="label" for="bike_model">Bike model</label>
+                <select name="bike_model" id="bike_model" required class="input">
                     <option value="" disabled selected>Select Bike Model</option>
                 </select>
+            </div>
+        </div>
 
-                <div>
-                    <label class="text-sm mb-1 block" style="color: var(--text-secondary);">Vehicle Registration Plate</label>
-                    <div class="grid grid-cols-3 gap-2">
-                        <select name="plate_area" id="plate_area" required class="input-field text-sm">
-                            <option value="" disabled selected>Area</option>
-                            <option value="ঢাকা মেট্রো">ঢাকা মেট্রো</option>
+        <fieldset class="field" style="border: 0; padding: 0;">
+            <legend class="label">Vehicle Registration Plate</legend>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select name="plate_area" id="plate_area" aria-label="Plate area" required class="input">
+                    <option value="" disabled selected>Area</option>
+                    <option value="ঢাকা মেট্রো">ঢাকা মেট্রো</option>
                             <option value="চট্ট মেট্রো">চট্ট মেট্রো</option>
                             <option value="খুলনা মেট্রো">খুলনা মেট্রো</option>
                             <option value="রাজশাহী মেট্রো">রাজশাহী মেট্রো</option>
@@ -49,29 +39,31 @@
                             <option value="বরিশাল মেট্রো">বরিশাল মেট্রো</option>
                             <option value="রংপুর মেট্রো">রংপুর মেট্রো</option>
                             <option value="গাজীপুর মেট্রো">গাজীপুর মেট্রো</option>
-                        </select>
-                        <select name="plate_category" id="plate_category" required class="input-field text-sm">
-                            <option value="" disabled selected>Category</option>
-                            <option value="হ">হ (50cc–125cc)</option>
-                            <option value="ল">ল (135cc+)</option>
-                        </select>
-                        <input type="text" name="plate_number" id="plate_number" value="{{ form.get('plate_number', '') }}" placeholder="XX-XXXX" maxlength="7" required class="input-field text-sm"/>
-                    </div>
-                    <p class="text-red-500 text-xs mt-1 hidden" id="plate_error">Please enter a valid format: XX-XXXX</p>
-                </div>
+                </select>
+                <select name="plate_category" id="plate_category" aria-label="Plate category" required class="input">
+                    <option value="" disabled selected>Category</option>
+                    <option value="হ">হ (50cc–125cc)</option>
+                    <option value="ল">ল (135cc+)</option>
+                </select>
+                <input type="text" name="plate_number" id="plate_number" value="{{ form.get('plate_number', '') }}" placeholder="XX-XXXX" aria-label="Plate number" inputmode="numeric" maxlength="7" required class="input mono"/>
+            </div>
+            <p class="field-error hidden" id="plate_error">Please enter a valid format: XX-XXXX</p>
+        </fieldset>
 
-                <div>
-                    <input type="text" name="license_number" value="{{ form.get('license_number', '') }}" placeholder="Driving Licence Number" maxlength="20" required class="input-field"/>
-                </div>
-                <div>
-                    <input type="text" name="nid_number" value="{{ form.get('nid_number', '') }}" placeholder="National ID (NID) Number" inputmode="numeric" maxlength="17" required class="input-field"/>
-                    <p class="text-xs mt-1" style="color: var(--text-muted);">Used only by SafeRide admins to verify you. Passengers never see your licence or NID.</p>
-                </div>
-
-                <button type="submit" class="btn-primary w-full py-3">Complete Rider Registration</button>
-            </form>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+            <div class="field">
+                <label class="label" for="license_number">Driving licence number</label>
+                <input type="text" name="license_number" id="license_number" value="{{ form.get('license_number', '') }}" placeholder="Driving Licence Number" maxlength="20" required class="input"/>
+            </div>
+            <div class="field">
+                <label class="label" for="nid_number">National ID (NID) number</label>
+                <input type="text" name="nid_number" id="nid_number" value="{{ form.get('nid_number', '') }}" placeholder="National ID (NID) Number" inputmode="numeric" maxlength="17" required class="input"/>
+            </div>
         </div>
-    </div>
+        <p class="hint" style="margin: -6px 0 18px;">Used only by SafeRide staff to verify you. Passengers never see your licence or NID.</p>
+
+        <button type="submit" class="btn btn-primary btn-block">Complete rider registration</button>
+    </form>
 </div>
 
 <script>

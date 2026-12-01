@@ -1,192 +1,141 @@
 {% extends "base.html" %}
 {% from "_status.html" import trip_status, rider_status, post_button %}
+{% from "_icons.html" import icon %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
+{% set rider = user.rider_profile %}
+{% set passenger = user.passenger_profile %}
 
-<div class="max-w-4xl mx-auto px-6 py-12">
+<div class="wrap page">
 
-    <!-- Profile Header -->
-    <div class="animate-fade-up page-card mb-6 flex items-center gap-6">
-        <div class="relative flex-shrink-0">
-            {% if user.has_photo %}
-                <img src="/photo/{{ user.id }}?v={{ user.photo_updated_at.timestamp() | int }}" alt="Your photo"
-                    class="w-20 h-20 rounded-2xl object-cover border-4 border-blue-50"/>
-            {% else %}
-                <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-blue-400 to-cyan-400 flex items-center justify-center text-2xl font-bold text-white">
-                    {{ user.first_name[0] }}{{ user.last_name[0] }}
-                </div>
-            {% endif %}
-            <label for="photoInput" class="absolute -bottom-1 -right-1 bg-blue-600 text-white rounded-full w-7 h-7 flex items-center justify-center cursor-pointer text-xs hover:bg-blue-700 shadow">✏️</label>
-        </div>
-        <div class="flex-1">
-            <h2 class="text-2xl font-extrabold" style="color: var(--text-primary);">{{ user.first_name }} {{ user.last_name }}</h2>
-            <p class="text-sm mt-0.5" style="color: var(--text-secondary);">{{ user.email }}</p>
+    <div class="flex items-center gap-5 flex-wrap mb-8">
+        {% if user.has_photo %}
+            <img src="/photo/{{ user.id }}?v={{ user.photo_updated_at.timestamp() | int }}" alt="Your photo" class="avatar"/>
+        {% else %}
+            <div class="avatar" aria-hidden="true">{{ user.first_name[0] }}{{ user.last_name[0] }}</div>
+        {% endif %}
+        <div class="flex-1" style="min-width: 220px;">
+            <h1 class="page-title" style="margin-bottom: 4px;">{{ user.first_name }} {{ user.last_name }}</h1>
+            <p class="muted" style="font-size: 15px;">{{ user.email }} · {{ user.phone }}</p>
             <div class="flex gap-2 mt-2 flex-wrap">
-                <span class="px-3 py-0.5 rounded-full text-xs font-semibold
-                    {% if user.role == 'rider' %} bg-blue-100 text-blue-700
-                    {% elif user.role == 'passenger' %} bg-green-100 text-green-700
-                    {% elif user.role == 'both' %} bg-purple-100 text-purple-700
-                    {% else %} bg-gray-100 text-gray-500 {% endif %}">
-                    {{ user.role | capitalize }}
-                </span>
-                <span class="px-3 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-600">● Active</span>
-                {% if user.is_admin %}<a href="/admin" class="px-3 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">Admin</a>{% endif %}
+                {% if user.staff_label %}<a href="/admin" class="badge badge-ok badge-plain" style="text-decoration: none;">{{ user.staff_label }}</a>{% endif %}
+                {% if rider %}<span class="badge badge-plain">Rider</span>{% endif %}
+                {% if passenger %}<span class="badge badge-plain">Passenger</span>{% endif %}
+                <span class="badge badge-plain">Member since {{ user.registered_at | bdtime('%b %Y') }}</span>
             </div>
         </div>
-        <a href="/profile" class="btn-secondary text-sm">Edit profile</a>
-        <form action="/upload-photo" method="POST" enctype="multipart/form-data" id="photoForm" class="hidden">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <input type="file" id="photoInput" name="photo" accept="image/png,image/jpeg,image/webp" onchange="document.getElementById('photoForm').submit()"/>
-        </form>
-    </div>
-
-    <!-- Personal Info -->
-    <div class="animate-fade-up-delay-1 page-card mb-6">
-        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Personal Information</h3>
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">First Name</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ user.first_name }}</p>
-            </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Last Name</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ user.last_name }}</p>
-            </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Phone</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ user.phone }}</p>
-            </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Gender</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ user.gender or '—' }}</p>
-            </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Member Since</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ user.registered_at | bdtime('%d %b %Y') }}</p>
-            </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Account Status</p>
-                <p class="font-semibold text-green-600">Active</p>
-            </div>
+        <div class="flex gap-2 flex-wrap">
+            {% if passenger %}<a href="/trip" class="btn btn-primary">Log a trip {{ icon('arrow') }}</a>{% endif %}
+            <a href="/profile" class="btn btn-ghost">Edit account</a>
         </div>
     </div>
-
-    <!-- Trips needing attention -->
-    {% if awaiting or open_trips %}
-    <div class="page-card mb-6">
-        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Trips needing attention</h3>
-        {% for trip in awaiting %}
-        <div class="rounded-xl p-3 mb-2 flex justify-between items-center gap-3 flex-wrap text-sm" style="background: var(--bg);">
-            <div>
-                <a href="/trips/{{ trip.trip_code }}" class="font-bold text-blue-600 text-xs">{{ trip.trip_code }}</a>
-                <p class="mt-0.5" style="color: var(--text-primary);">{{ trip.passenger_name }} → {{ trip.destination }} · ৳{{ trip.fare | money }}</p>
-                <p class="text-xs" style="color: var(--text-secondary);">Is this passenger riding with you?</p>
-            </div>
-            <div class="flex gap-2">
-                {{ post_button('/trips/' ~ trip.trip_code ~ '/confirm', 'Confirm', 'btn-green') }}
-                {{ post_button('/trips/' ~ trip.trip_code ~ '/reject', 'Reject', 'btn-secondary') }}
-            </div>
-        </div>
-        {% endfor %}
-        {% for trip in open_trips %}
-        <a href="/trips/{{ trip.trip_code }}" class="rounded-xl p-3 mb-2 flex justify-between items-center gap-3 flex-wrap text-sm" style="background: var(--bg); text-decoration:none;">
-            <div>
-                <span class="font-bold text-blue-600 text-xs">{{ trip.trip_code }}</span>
-                <p class="mt-0.5" style="color: var(--text-primary);">With {{ trip.rider.user.full_name }} → {{ trip.destination }}</p>
-            </div>
-            {{ trip_status(trip) }}
-        </a>
-        {% endfor %}
-    </div>
-    {% endif %}
 
     {% if not user.emergency_name %}
-    <div class="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg px-4 py-3 mb-6 text-sm">
-        Add an emergency contact in <a href="/profile" class="font-bold underline">your profile</a> so the SOS button can alert someone.
-    </div>
+    <p class="notice mb-6">Add an emergency contact in <a href="/profile" class="font-bold underline">your account</a> so the SOS button can alert someone.</p>
     {% endif %}
 
-    <!-- Rider Profile -->
-    {% if user.rider_profile %}
-    {% set rider = user.rider_profile %}
-    <div class="animate-fade-up-delay-2 page-card mb-6">
-        <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
-            <h3 class="font-bold text-lg" style="color: var(--text-primary);">🏍️ Rider Profile</h3>
-            {{ rider_status(rider) }}
-        </div>
-        {% if rider.status == 'pending' %}
-        <p class="text-sm mb-4" style="color: var(--text-secondary);">An admin will check your licence and NID. You can take trips meanwhile, but passengers see you as not yet verified.</p>
-        {% elif rider.status in ['rejected', 'suspended'] %}
-        <p class="text-sm mb-4 text-red-600">Your rider profile is {{ rider.status }}, so passengers cannot log trips with you.</p>
-        {% endif %}
-        {% if not rider.license_number and rider.status == 'pending' %}
-        <form action="/rider-details" method="POST" class="space-y-3 mb-4 rounded-xl p-4 border" style="border-color: var(--card-border);">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <p class="text-sm font-semibold" style="color: var(--text-primary);">Add your licence and NID so an admin can verify you</p>
-            <input type="text" name="license_number" placeholder="Driving Licence Number" maxlength="20" required class="input-field"/>
-            <input type="text" name="nid_number" placeholder="National ID (NID) Number" inputmode="numeric" maxlength="17" required class="input-field"/>
-            <button type="submit" class="btn-primary text-sm">Save details</button>
-        </form>
-        {% endif %}
-        <div class="grid grid-cols-2 gap-4 text-sm mb-4">
+    {% if awaiting or open_trips %}
+    <section class="card mb-6">
+        <h2 class="card-title">Trips needing attention</h2>
+        <div class="rows">
+            {% for trip in awaiting %}
             <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Bike</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ rider.bike_model }}</p>
+                <div>
+                    <a href="/trips/{{ trip.trip_code }}" class="mono link" style="font-size: 13px;">{{ trip.trip_code }}</a>
+                    <p class="row-main">{{ trip.passenger_name }} → {{ trip.destination }} · ৳{{ trip.fare | money }}</p>
+                    <p class="row-sub">Is this passenger riding with you?</p>
+                </div>
+                <div class="flex gap-2">
+                    {{ post_button('/trips/' ~ trip.trip_code ~ '/confirm', 'Confirm', 'btn-primary') }}
+                    {{ post_button('/trips/' ~ trip.trip_code ~ '/reject', 'Reject', 'btn-secondary') }}
+                </div>
             </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Plate</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ rider.plate }}</p>
-            </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Rider Code</p>
-                <p class="font-bold text-blue-600 text-xl tracking-widest">{{ rider.rider_code }}</p>
-            </div>
+            {% endfor %}
+            {% for trip in open_trips %}
+            <a href="/trips/{{ trip.trip_code }}" style="text-decoration: none;">
+                <div>
+                    <span class="mono" style="font-size: 13px; color: var(--accent);">{{ trip.trip_code }}</span>
+                    <p class="row-main">With {{ trip.rider.user.full_name }} → {{ trip.destination }}</p>
+                </div>
+                {{ trip_status(trip) }}
+            </a>
+            {% endfor %}
         </div>
-
-        <div class="flex justify-center mb-4">
-            <div class="rounded-2xl p-3 border" style="background: var(--bg); border-color: var(--card-border);">
-                <img src="/qr/me.png" alt="Your rider QR code" class="w-32 h-32"/>
-                <p class="text-center text-xs mt-2" style="color: var(--text-secondary);">Show this to passengers</p>
-            </div>
-        </div>
-        <p class="text-sm text-center"><a href="/history" class="text-blue-600 hover:underline">View your ride history →</a></p>
-    </div>
+    </section>
     {% endif %}
 
-    <!-- Passenger Profile -->
-    {% if user.passenger_profile %}
-    <div class="animate-fade-up-delay-2 page-card mb-6">
-        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">🧍 Passenger Profile</h3>
-        <div class="grid grid-cols-2 gap-4 text-sm">
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Home Address</p>
-                <p class="font-semibold" style="color: var(--text-primary);">{{ user.passenger_profile.address or '—' }}</p>
-            </div>
-            <div>
-                <p class="text-xs mb-1" style="color: var(--text-secondary);">Passenger Code</p>
-                <p class="font-bold text-green-600 text-xl tracking-widest">{{ user.passenger_profile.passenger_code }}</p>
-            </div>
-        </div>
-    </div>
-    {% endif %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-    <!-- Add Role -->
-    <div class="animate-fade-up-delay-3 page-card">
-        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Add a Role</h3>
-        {% if user.role == 'both' %}
-            <p class="text-sm" style="color: var(--text-secondary);">You have both Rider and Passenger roles active.</p>
-        {% else %}
-        <div class="flex gap-3 flex-wrap">
-            {% if user.role not in ['rider', 'both'] %}
-            <a href="/register-rider" class="btn-primary px-5 py-2.5 text-sm">🏍️ Become a Rider</a>
+        {% if rider %}
+        <section class="card">
+            <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+                <h2 class="card-title" style="margin: 0;">Rider profile</h2>
+                {{ rider_status(rider) }}
+            </div>
+            {% if rider.status == 'pending' %}
+            <p class="muted mb-4" style="font-size: 15px;">A moderator will check your licence and NID. You can take trips meanwhile, but passengers see you as not yet verified.</p>
+            {% elif rider.status in ['rejected', 'suspended'] %}
+            <p class="notice notice-danger mb-4">Your rider profile is {{ rider.status }}, so passengers cannot log trips with you.</p>
             {% endif %}
-            {% if user.role not in ['passenger', 'both'] %}
-            <a href="/register-passenger" class="btn-green px-5 py-2.5 text-sm">🧍 Become a Passenger</a>
+            {% if not rider.has_documents and rider.status in ['pending', 'rejected'] %}
+            <form action="/rider-details" method="POST" class="card-flat mb-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <p class="label">Add your licence and NID so you can be verified</p>
+                <input type="text" name="license_number" placeholder="Driving Licence Number" aria-label="Driving licence number" maxlength="20" required class="input mb-3"/>
+                <input type="text" name="nid_number" placeholder="National ID (NID) Number" aria-label="National ID number" inputmode="numeric" maxlength="17" required class="input mb-3"/>
+                <button type="submit" class="btn btn-primary btn-sm">Save details</button>
+            </form>
             {% endif %}
-        </div>
+            <div class="flex gap-5 items-center flex-wrap">
+                <img src="/qr/me.png" alt="Your rider QR code" width="128" height="128" style="border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 6px;"/>
+                <div>
+                    <p class="eyebrow mb-2">Your rider code</p>
+                    <span class="plate">{{ rider.rider_code }}</span>
+                    <p class="hint">Show the QR or say the code to your passenger.</p>
+                </div>
+            </div>
+            <dl class="kv mt-4">
+                <div><dt>Bike</dt><dd>{{ rider.bike_model }}</dd></div>
+                <div><dt>Plate</dt><dd>{{ rider.plate }}</dd></div>
+            </dl>
+            <p class="mt-4"><a href="/history" class="link">View your ride history</a></p>
+        </section>
         {% endif %}
-    </div>
 
+        {% if passenger %}
+        <section class="card">
+            <h2 class="card-title">Passenger profile</h2>
+            <dl class="kv">
+                <div><dt>Passenger code</dt><dd class="mono">{{ passenger.passenger_code }}</dd></div>
+                <div><dt>Home address</dt><dd>{{ passenger.address or '—' }}</dd></div>
+                <div><dt>Emergency contact</dt><dd>{{ user.emergency_name or 'Not set' }}</dd></div>
+            </dl>
+            <p class="mt-4"><a href="/history" class="link">View your trips</a></p>
+        </section>
+        {% endif %}
+
+        {% if not rider or not passenger %}
+        <section class="card-flat">
+            <h2 class="card-title">{% if rider or passenger %}Add the other role{% else %}Choose how you use SafeRide{% endif %}</h2>
+            <p class="muted mb-4" style="font-size: 15px;">
+                {% if user.is_admin and not rider and not passenger %}As the admin you do not need a role. Add one only if you also ride or travel.
+                {% else %}One account can be both a rider and a passenger.{% endif %}
+            </p>
+            <div class="flex gap-3 flex-wrap">
+                {% if not rider %}<a href="/register-rider" class="btn btn-ghost">{{ icon('bike') }} Become a rider</a>{% endif %}
+                {% if not passenger %}<a href="/register-passenger" class="btn btn-ghost">{{ icon('user') }} Become a passenger</a>{% endif %}
+            </div>
+        </section>
+        {% endif %}
+
+        <section class="card-flat">
+            <h2 class="card-title">Profile photo</h2>
+            <p class="muted mb-3" style="font-size: 15px;">Shown to the people you share a trip with. PNG, JPG or WEBP, up to 5 MB.</p>
+            <form action="/upload-photo" method="POST" enctype="multipart/form-data" id="photoForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <input type="file" id="photoInput" name="photo" aria-label="Choose a profile photo" accept="image/png,image/jpeg,image/webp" onchange="document.getElementById('photoForm').submit()"/>
+            </form>
+        </section>
+    </div>
 </div>
-
 {% endblock %}

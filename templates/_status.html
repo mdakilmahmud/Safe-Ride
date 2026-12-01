@@ -1,18 +1,18 @@
 {% macro trip_status(trip) -%}
-{% set colors = {'pending': 'bg-yellow-50 text-yellow-800', 'active': 'bg-blue-50 text-blue-700', 'completed': 'bg-green-50 text-green-600', 'rejected': 'bg-red-50 text-red-600', 'cancelled': 'bg-gray-100 text-gray-600', 'legacy': 'bg-gray-100 text-gray-600'} %}
+{% set styles = {'pending': 'badge-warn', 'active': 'badge-info', 'completed': 'badge-ok', 'rejected': 'badge-danger', 'cancelled': '', 'legacy': ''} %}
 {% set labels = {'pending': 'Waiting for rider', 'active': 'In progress', 'completed': 'Completed', 'rejected': 'Rejected by rider', 'cancelled': 'Cancelled', 'legacy': 'Unconfirmed (old record)'} %}
-<span class="text-xs font-bold px-3 py-1 rounded-full {{ colors[trip.status] }}">{{ labels[trip.status] }}</span>
+<span class="badge {{ styles[trip.status] }}">{{ labels[trip.status] }}</span>
 {%- endmacro %}
 
 {% macro rider_status(rider) -%}
-{% if rider.status == 'verified' %}<span class="text-xs font-bold px-3 py-1 rounded-full bg-green-50 text-green-600">✓ Verified rider</span>
-{% elif rider.status == 'pending' %}<span class="text-xs font-bold px-3 py-1 rounded-full bg-yellow-50 text-yellow-800">Not yet verified</span>
-{% else %}<span class="text-xs font-bold px-3 py-1 rounded-full bg-red-50 text-red-600">{{ rider.status | capitalize }}</span>{% endif %}
+{% if rider.status == 'verified' %}<span class="badge badge-ok">Verified rider</span>
+{% elif rider.status == 'pending' %}<span class="badge badge-warn">Not yet verified</span>
+{% else %}<span class="badge badge-danger">{{ rider.status | capitalize }}</span>{% endif %}
 {%- endmacro %}
 
 {% macro post_button(action, label, cls='btn-primary', confirm=None) -%}
 <form action="{{ action }}" method="POST" style="display:inline;"{% if confirm %} onsubmit="return confirm({{ confirm | tojson | forceescape }});"{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-    <button type="submit" class="{{ cls }} text-sm">{{ label }}</button>
+    <button type="submit" class="{{ cls }} btn-sm">{{ label }}</button>
 </form>
 {%- endmacro %}

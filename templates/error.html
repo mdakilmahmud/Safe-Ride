@@ -1,12 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<div class="min-h-screen flex items-center justify-center px-4 py-12">
-    <div class="page-card text-center w-full max-w-md">
-        <p class="text-5xl font-extrabold text-blue-600 mb-2">{{ code }}</p>
-        <h2 class="text-2xl font-extrabold mb-2" style="color: var(--text-primary);">{{ title }}</h2>
-        <p class="text-sm mb-6" style="color: var(--text-secondary);">{{ message }}</p>
-        <a href="/" class="btn-primary px-6 py-2.5">Back to Home</a>
-    </div>
+<div class="wrap-narrow page" style="padding-top: 88px;">
+    <p class="eyebrow mb-3">Error {{ code }}</p>
+    <h1 class="page-title">{{ title }}</h1>
+    <p class="muted mb-8">{{ message }}</p>
+    <a href="/" class="btn btn-ink">Back to home</a>
 </div>
 {% endblock %}
