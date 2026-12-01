@@ -378,6 +378,25 @@ def test_rider_without_documents_cannot_be_verified_and_users_are_searchable(app
     found = admin.get('/admin?q=helper@').get_data(as_text=True)
     assert 'helper@example.com' in found and f"/admin/users/{ids['rider_user']}/staff-role" not in found
 
+def test_rejected_rider_can_add_documents_but_stays_rejected(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    with app.app_context():
+        rider = db.session.get(RiderProfile, ids['rider'])
+        rider.license_number = rider.nid_number = None
+        rider.status = 'rejected'
+        rider_email = rider.user.email
+        db.session.commit()
+    rider_client = new_client(app)
+    login(rider_client, rider_email)
+    r = rider_client.post('/rider-details', data={'license_number': 'DK1234567L00001', 'nid_number': '1234567890'})
+    assert r.status_code == 302
+    with app.app_context():
+        rider = db.session.get(RiderProfile, ids['rider'])
+        assert rider.has_documents and rider.status == 'rejected'  # only a moderator can reinstate
+    assert admin.post(f"/admin/riders/{ids['rider']}/verify").status_code == 302
+    with app.app_context():
+        assert db.session.get(RiderProfile, ids['rider']).status == 'verified'
+
 # ── Photos and account ──
 
 def _png():
