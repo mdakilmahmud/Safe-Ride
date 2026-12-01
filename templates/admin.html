@@ -98,7 +98,7 @@
             <div>
                 <div style="flex: 1 1 300px; min-width: 0;">
                     <p class="row-main">{{ u.full_name }}
-                        {% if u.staff_label %}<span class="badge badge-ink badge-plain" style="margin-left: 6px;">{{ u.staff_label }}</span>{% endif %}
+                        {% if u.staff_label %}<span class="badge badge-ok badge-plain" style="margin-left: 6px;">{{ u.staff_label }}</span>{% endif %}
                         {% if u.account_status != 'active' %}<span class="badge badge-danger" style="margin-left: 6px;">{{ u.account_status | capitalize }}</span>{% endif %}
                         {% if not u.is_verified %}<span class="badge badge-warn" style="margin-left: 6px;">Unverified</span>{% endif %}
                     </p>

@@ -18,7 +18,7 @@
             <h1 class="page-title" style="margin-bottom: 4px;">{{ user.first_name }} {{ user.last_name }}</h1>
             <p class="muted" style="font-size: 15px;">{{ user.email }} · {{ user.phone }}</p>
             <div class="flex gap-2 mt-2 flex-wrap">
-                {% if user.staff_label %}<a href="/admin" class="badge badge-ink badge-plain" style="text-decoration: none;">{{ user.staff_label }}</a>{% endif %}
+                {% if user.staff_label %}<a href="/admin" class="badge badge-ok badge-plain" style="text-decoration: none;">{{ user.staff_label }}</a>{% endif %}
                 {% if rider %}<span class="badge badge-plain">Rider</span>{% endif %}
                 {% if passenger %}<span class="badge badge-plain">Passenger</span>{% endif %}
                 <span class="badge badge-plain">Member since {{ user.registered_at | bdtime('%b %Y') }}</span>
@@ -35,7 +35,7 @@
     {% endif %}
 
     {% if awaiting or open_trips %}
-    <section class="card mb-6" style="border-color: var(--ink); border-width: 1.5px;">
+    <section class="card mb-6">
         <h2 class="card-title">Trips needing attention</h2>
         <div class="rows">
             {% for trip in awaiting %}
