@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_status.html" import rider_status, post_button %}
+{% block title %}Admin{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 py-12 space-y-6">
+    <h2 class="text-3xl font-extrabold" style="color: var(--text-primary);">Admin panel</h2>
+
+    <div class="page-card">
+        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">🚨 SOS alerts</h3>
+        {% for trip in sos_trips %}
+        <div class="rounded-xl p-3 mb-2 text-sm" style="background: var(--bg); color: var(--text-primary);">
+            <a href="/trips/{{ trip.trip_code }}" class="font-bold text-blue-600">{{ trip.trip_code }}</a>
+            · {{ trip.sos_at | bdtime }} · {{ trip.passenger_name }} ({{ trip.passenger_phone or '—' }})
+            with {{ trip.rider.user.full_name }} ({{ trip.rider.user.phone }}, {{ trip.rider.plate }}) · {{ trip.status }}
+        </div>
+        {% else %}<p class="text-sm" style="color: var(--text-secondary);">No SOS alerts.</p>{% endfor %}
+    </div>
+
+    <div class="page-card">
+        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Incident reports</h3>
+        {% for incident in incidents %}
+        <div class="rounded-xl p-3 mb-2 text-sm" style="background: var(--bg); color: var(--text-primary);">
+            <div class="flex justify-between gap-3 flex-wrap">
+                <div>
+                    <strong>{{ incident.category }}</strong> · <a href="/trips/{{ incident.trip.trip_code }}" class="text-blue-600">{{ incident.trip.trip_code }}</a>
+                    · by {{ incident.reporter.full_name }} · {{ incident.created_at | bdtime }} · {{ incident.status | capitalize }}
+                </div>
+                {% if incident.status == 'open' %}{{ post_button('/admin/incidents/' ~ incident.id ~ '/resolve', 'Mark resolved', 'btn-secondary') }}{% endif %}
+            </div>
+            <p class="mt-1" style="color: var(--text-secondary); white-space: pre-wrap;">{{ incident.description }}</p>
+        </div>
+        {% else %}<p class="text-sm" style="color: var(--text-secondary);">No reports.</p>{% endfor %}
+    </div>
+
+    <div class="page-card">
+        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Riders</h3>
+        {% for rider in riders %}
+        <div class="rounded-xl p-3 mb-2 text-sm flex justify-between gap-3 flex-wrap items-center" style="background: var(--bg); color: var(--text-primary);">
+            <div>
+                <strong>{{ rider.user.full_name }}</strong> · {{ rider.rider_code }} · {{ rider.user.phone }} {{ rider_status(rider) }}
+                <p style="color: var(--text-secondary);">{{ rider.bike_model }} · {{ rider.plate }} · Licence {{ rider.license_number or 'not provided' }} · NID {{ rider.nid_number or 'not provided' }}</p>
+            </div>
+            <div class="flex gap-2">
+                {% if rider.status != 'verified' %}{{ post_button('/admin/riders/' ~ rider.id ~ '/verify', 'Verify', 'btn-green') }}{% endif %}
+                {% if rider.status == 'pending' %}{{ post_button('/admin/riders/' ~ rider.id ~ '/reject', 'Reject', 'btn-secondary') }}{% endif %}
+                {% if rider.status == 'verified' %}{{ post_button('/admin/riders/' ~ rider.id ~ '/suspend', 'Suspend', 'btn-danger', 'Suspend this rider?') }}{% endif %}
+            </div>
+        </div>
+        {% else %}<p class="text-sm" style="color: var(--text-secondary);">No riders yet.</p>{% endfor %}
+    </div>
+
+    <div class="page-card">
+        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Users</h3>
+        {% for u in users %}
+        <div class="rounded-xl p-3 mb-2 text-sm flex justify-between gap-3 flex-wrap items-center" style="background: var(--bg); color: var(--text-primary);">
+            <div><strong>{{ u.full_name }}</strong> · {{ u.email }} · {{ u.phone }} · {{ u.role }} · {{ u.account_status }}{% if not u.is_verified %} · unverified{% endif %}</div>
+            {% if u.id != current_user.id %}
+                {% if u.account_status == 'active' %}{{ post_button('/admin/users/' ~ u.id ~ '/suspend', 'Suspend', 'btn-danger', 'Suspend this account?') }}
+                {% else %}{{ post_button('/admin/users/' ~ u.id ~ '/activate', 'Activate', 'btn-secondary') }}{% endif %}
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.13-blue?style=flat-square&logo=python)
 ![Flask](https://img.shields.io/badge/Flask-3.1-black?style=flat-square&logo=flask)
-![SQLite](https://img.shields.io/badge/SQLite-Database-blue?style=flat-square&logo=sqlite)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-blue?style=flat-square&logo=postgresql)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38bdf8?style=flat-square&logo=tailwindcss)
 ![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
 
@@ -23,7 +23,7 @@ In Bangladesh, roadside motorcycle rides are one of the fastest and most afforda
 
 SafeRide adds a **digital safety layer** to the existing informal system — without replacing it.
 
-Riders register once with their bike details and receive a **unique Rider Code and QR code**. Before every ride, the passenger scans or enters the code, logs the trip with destination and fare, and a permanent timestamped record is created. Every ride becomes traceable and accountable.
+Riders register once with their bike details and receive a **unique Rider Code and QR code**. Before every ride, the passenger scans or enters the code and logs the trip with destination and fare; the rider confirms it, and a timestamped record tied to both accounts is created. Every ride becomes traceable and accountable.
 
 ---
 
@@ -31,29 +31,35 @@ Riders register once with their bike details and receive a **unique Rider Code a
 
 | Feature | Description |
 |---|---|
-| 🔐 Auth System | Signup with real OTP verification via email, login with email or phone |
-| 🏍️ Rider Registration | Bike details, BRTA-format plate number, unique Rider Code + QR code |
+| 🔐 Auth System | Signup with a 6-digit code sent by email, login with email or phone, password reset |
+| 🏍️ Rider Registration | Bike, BRTA-format plate (unique), licence and NID, Rider Code + QR code |
+| ✅ Rider Verification | Admins review each rider; passengers see "Verified" or "Not yet verified" |
 | 🧍 Passenger Registration | Interactive map-based address picker (Leaflet + OpenStreetMap) |
-| 📋 Trip Logging | Unique Trip ID, pickup location map, destination, fare, timestamp |
+| 📋 Trip Logging | Trip is tied to the passenger's account and must be confirmed by the rider |
+| 🔗 Trip Sharing | Read-only link for family, with rider, bike, plate and live status |
+| 🚨 SOS | Flags the trip for admins and emails the passenger's emergency contact |
+| 📝 Incident Reports | Either party can report a trip; admins review and resolve |
 | 📷 QR Scanner | Live camera-based QR scan to auto-fill rider code before a trip |
-| 👤 Role Dashboard | Rider, Passenger, or Both — profile photo, ride history, passenger code |
+| 👤 Dashboard & Profile | Edit profile, emergency contact, password, photo; delete account |
+| 📊 Trip History | Only the trips you took part in, as passenger or rider |
+| 🛠️ Admin Panel | Verify/suspend riders, suspend users, review SOS alerts and reports |
 | 🌙 Dark / Light Mode | Theme toggle with localStorage persistence |
-| 📊 Trip History | All logged trips with rider and passenger details |
-| 🔢 Hit Counter | Live site visit counter displayed on the home page |
-| 📄 Changelog | Version history page tracking platform evolution |
 
 ---
 
 ## 🛡️ Security
 
-- Passwords hashed with **Flask-Bcrypt**
-- OTP codes hashed before storage and expire after **10 minutes**
-- Real email OTP delivery via **Gmail SMTP**
-- **CSRF protection** on all forms via Flask-WTF
-- **Rate limiting** on login, signup, OTP routes via Flask-Limiter
-- File upload validation (extension + secure filename)
-- Environment secrets stored in `.env` (never committed to git)
-- Debug mode controlled via environment variable
+- Passwords hashed with **Flask-Bcrypt**; accounts lock for 15 minutes after 5 failed logins
+- OTP codes are emailed, hashed before storage, expire after **10 minutes**, and allow 5 attempts
+- Trip pages, history and photos are visible only to the people on the trip (and admins)
+- **CSRF protection** on all forms; logout and other state changes are POST-only
+- **Rate limiting** per user / per client IP (proxy-aware)
+- Security headers: CSP, HSTS, `X-Frame-Options`, `nosniff`; secure, HTTP-only cookies
+- Uploaded photos are decoded and re-encoded as JPEG, and stored in the database
+- No third-party scripts: Tailwind, Leaflet and jsQR are served from `static/`
+- Secrets come from environment variables only; there is no default `SECRET_KEY`
+
+**What "Verified rider" means:** a SafeRide admin has looked at the licence and NID numbers the rider entered. It is a manual check, not an automated BRTA or NID database lookup.
 
 ---
 
@@ -62,13 +68,13 @@ Riders register once with their bike details and receive a **unique Rider Code a
 | Layer | Technology |
 |---|---|
 | Backend | Python 3.13, Flask |
-| Database | SQLite, Flask-SQLAlchemy |
+| Database | PostgreSQL in production (SQLite locally), Flask-SQLAlchemy, Flask-Migrate |
 | Auth | Flask-Login, Flask-Bcrypt |
 | Security | Flask-WTF (CSRF), Flask-Limiter |
-| Frontend | Jinja2, Tailwind CSS (CDN) |
+| Frontend | Jinja2, Tailwind CSS (prebuilt, self-hosted) |
 | Maps | Leaflet.js + OpenStreetMap + Nominatim |
 | QR Code | Python qrcode library, jsQR (live camera scan) |
-| Email | smtplib + Gmail SMTP |
+| Email | Resend API or Gmail SMTP |
 | Environment | python-dotenv |
 | Deployment | Gunicorn (production-ready) |
 
@@ -95,73 +101,73 @@ pip install -r requirements.txt
 ```
 
 ### 4. Create your `.env` file
-Create a file named `.env` in the root folder:
-SECRET_KEY=your-random-secret-key
-GMAIL_ADDRESS=youremail@gmail.com
-GMAIL_APP_PASSWORD=your-gmail-app-password
-FLASK_DEBUG=True
-> **Note:** To send real OTP emails, you need a Gmail account with 2-Step Verification enabled and a Gmail App Password generated from [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
+```bash
+cp .env.example .env
+```
+For a local demo without an email provider, set `FLASK_DEBUG=1` and `ALLOW_DEMO_OTP=1`; the code is then shown on the verify page. Never set `ALLOW_DEMO_OTP` in production.
 
 ### 5. Run the app
 ```bash
 python app.py
 ```
+The database schema is created and migrated automatically on start. Open http://127.0.0.1:5000
 
-### 6. Open in browser
-http://127.0.0.1:5000
+### 6. Run the tests
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+### Rebuilding the CSS
+Only needed after adding new Tailwind classes to a template. Download the [standalone Tailwind CLI](https://github.com/tailwindlabs/tailwindcss/releases/tag/v3.4.17) and run:
+```bash
+tailwindcss -c tailwind.config.js -i static/css/tailwind.src.css -o static/css/tailwind.css --minify
+```
+
+---
+
+## ☁️ Deploying on Render
+
+`render.yaml` describes the web service and a PostgreSQL database. Set these environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `SECRET_KEY` | Long random string. Required, or sessions reset on every restart |
+| `DATABASE_URL` | PostgreSQL connection string. Without it data is lost on every redeploy |
+| `RESEND_API_KEY` + `MAIL_FROM`, or `GMAIL_ADDRESS` + `GMAIL_APP_PASSWORD` | Email delivery for OTP, password reset and SOS |
+| `ADMIN_EMAILS` | Comma-separated emails that can open `/admin` |
+| `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere |
+| `PROXY_COUNT` | Reverse proxies in front of the app (1 on Render) |
+| `RATELIMIT_STORAGE_URI` | Optional Redis URL; needed if you run more than one worker |
+
+Resend's test sender (`onboarding@resend.dev`) only delivers to your own address; verify a domain in Resend to email other people.
 
 ---
 
 ## 📁 Project Structure
+```
 Safe-Ride/
-
-├── app.py                  # Main Flask application — all routes, models, logic
-
-├── requirements.txt        # Python dependencies
-
-├── .gitignore              # Excludes venv, .env, database, uploads
-
-├── README.md
-
-└── templates/
-
-├── base.html           # Shared layout, navbar, theme toggle
-
-├── home.html           # Landing page with hit counter
-
-├── about.html          # About the project
-
-├── signup.html         # User registration
-
-├── login.html          # Login with email or phone
-
-├── verify_otp.html     # OTP verification
-
-├── choose_role.html    # Rider / Passenger selection
-
-├── register_rider.html # Bike registration + plate format
-
-├── register_passenger.html  # Map-based address picker
-
-├── dashboard.html      # Role-based user dashboard
-
-├── trip.html           # Trip logging with map + QR scanner
-
-├── trip_success.html   # Trip confirmation
-
-├── history.html        # All trip records
-
-└── changelog.html      # Platform version history
-
+├── app.py                  # Entry point (gunicorn app:app)
+├── saferide/
+│   ├── __init__.py         # App factory, config, security headers, error pages
+│   ├── models.py           # User, RiderProfile, PassengerProfile, Trip, IncidentReport
+│   ├── mailer.py           # Resend / Gmail email delivery
+│   ├── utils.py            # Validation and formatting helpers
+│   └── routes/             # main, auth, account, trips, admin blueprints
+├── migrations/             # Alembic migrations (applied automatically on start)
+├── templates/
+├── static/                 # Prebuilt Tailwind CSS, Leaflet, jsQR
+├── tests/
+└── render.yaml
+```
 
 ---
 
 ## 📌 Important Notes
 
 - This is a **portfolio project** — not a live national service
-- OTP delivery requires a valid Gmail App Password in `.env`
 - The QR camera scanner requires **HTTPS or localhost** (browser security restriction)
-- SQLite is used for simplicity — can be swapped for PostgreSQL for production
+- SOS alerts are sent by email only; SafeRide does not contact the police. In an emergency call **999**
 
 ---
 
@@ -175,4 +181,4 @@ This project was built from scratch with no prior HTML or CSS experience.
 
 ---
 
-> *SafeRide is a personal portfolio project demonstrating full-stack web development with Python, Flask, SQLite, and modern frontend design.*
+> *SafeRide is a personal portfolio project demonstrating full-stack web development with Python, Flask, PostgreSQL, and modern frontend design.*

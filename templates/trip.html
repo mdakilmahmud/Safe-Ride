@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% block title %}Log a trip{% endblock %}
 {% block content %}
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}"/>
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/jsQR.js') }}"></script>
 
 <div class="min-h-screen flex items-center justify-center px-4 py-12" style="background: var(--bg);">
     <div class="w-full max-w-md animate-fade-up">
@@ -26,18 +27,15 @@
                 <!-- Rider Code + QR Scan -->
                 <div>
                     <div class="flex gap-2">
-                        <input type="text" name="rider_code" id="rider_code" placeholder="Rider Code (e.g. SR-514516)" required class="input-field flex-1"/>
+                        <input type="text" name="rider_code" id="rider_code" value="{{ form.get('rider_code', '') }}" placeholder="Rider Code (e.g. SR-514516)" required class="input-field flex-1"/>
                         <button type="button" onclick="openScanner()" class="btn-secondary px-3 text-sm whitespace-nowrap">📷 Scan</button>
                     </div>
                     <p class="text-xs mt-1" style="color: var(--text-muted);">Ask the rider to show their code or QR.</p>
                 </div>
 
-                <input type="text" name="passenger_name" placeholder="Your Name" required class="input-field"/>
-
-                <div>
-                    <input type="text" name="passenger_phone" id="passenger_phone" placeholder="Your Phone Number (01XXXXXXXXX)" required class="input-field"/>
-                    <p class="text-red-500 text-xs mt-1 hidden" id="phone_error">Please enter a valid 11-digit number.</p>
-                </div>
+                <p class="text-xs rounded-lg px-3 py-2" style="background: var(--bg); color: var(--text-secondary);">
+                    Logging as <strong>{{ current_user.full_name }}</strong> ({{ current_user.phone }}). The rider must confirm the trip.
+                </p>
 
                 <!-- From (pickup location with map) -->
                 <div>
@@ -45,16 +43,16 @@
                     <input type="text" id="search_input" placeholder="Search pickup location..." class="input-field mb-2"/>
                     <button type="button" onclick="searchOrigin()" class="btn-secondary w-full py-2 text-sm mb-2">Search Location</button>
                     <div id="map" class="w-full h-48 rounded-xl border" style="border-color: var(--input-border);"></div>
-                    <input type="text" name="origin" id="origin" readonly placeholder="Selected pickup point will appear here..."
+                    <input type="text" name="origin" id="origin" value="{{ form.get('origin', '') }}" readonly placeholder="Selected pickup point will appear here..."
                         class="input-field text-sm mt-2" style="background: var(--bg);"/>
-                    <input type="hidden" name="origin_lat" id="origin_lat"/>
-                    <input type="hidden" name="origin_lng" id="origin_lng"/>
+                    <input type="hidden" name="origin_lat" id="origin_lat" value="{{ form.get('origin_lat', '') }}"/>
+                    <input type="hidden" name="origin_lng" id="origin_lng" value="{{ form.get('origin_lng', '') }}"/>
                 </div>
 
-                <input type="text" name="destination" placeholder="Destination" required class="input-field"/>
+                <input type="text" name="destination" value="{{ form.get('destination', '') }}" maxlength="200" placeholder="Destination" required class="input-field"/>
 
                 <div>
-                    <input type="number" name="fare" id="fare" placeholder="Agreed Fare (BDT)" min="0" step="0.01" required class="input-field"/>
+                    <input type="number" name="fare" id="fare" value="{{ form.get('fare', '') }}" placeholder="Agreed Fare (BDT)" min="1" max="100000" step="0.01" required class="input-field"/>
                     <p class="text-red-500 text-xs mt-1 hidden" id="fare_error">Please enter a valid fare amount.</p>
                 </div>
 
@@ -124,18 +122,13 @@ document.getElementById('search_input').addEventListener('keydown', function(e) 
     if (e.key === 'Enter') { e.preventDefault(); searchOrigin(); }
 });
 
-// ── Phone & Fare validation ──
-document.getElementById('passenger_phone').addEventListener('input', function () {
-    document.getElementById('phone_error').classList.toggle('hidden', /^[0-9]{11}$/.test(this.value) || this.value === '');
-});
+// ── Fare validation ──
 document.getElementById('fare').addEventListener('input', function () {
     document.getElementById('fare_error').classList.toggle('hidden', parseFloat(this.value) > 0 || this.value === '');
 });
 document.getElementById('tripForm').addEventListener('submit', function(e) {
     let valid = true;
-    const phone = document.getElementById('passenger_phone').value;
     const fare = document.getElementById('fare').value;
-    if (!/^[0-9]{11}$/.test(phone)) { document.getElementById('phone_error').classList.remove('hidden'); valid = false; }
     if (!fare || parseFloat(fare) <= 0) { document.getElementById('fare_error').classList.remove('hidden'); valid = false; }
     if (!valid) e.preventDefault();
 });

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_status.html" import trip_status, rider_status %}
+{% block title %}Shared trip{% endblock %}
+{% block content %}
+{% set rider = trip.rider %}
+<div class="max-w-xl mx-auto px-4 py-12">
+    <div class="page-card animate-fade-up">
+        <p class="text-xs mb-1" style="color: var(--text-muted);">Shared SafeRide trip</p>
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-4">
+            <h2 class="text-2xl font-extrabold" style="color: var(--text-primary);">{{ trip.passenger_name.split(' ')[0] }}'s ride</h2>
+            {{ trip_status(trip) }}
+        </div>
+        {% if trip.sos_at %}
+        <div class="bg-red-50 border border-red-200 text-red-600 rounded-lg px-4 py-3 mb-4 text-sm">
+            <strong>SOS was raised on this trip at {{ trip.sos_at | bdtime }}.</strong> Try to reach them, and call
+            <a href="tel:999" class="font-bold underline">999</a> if you cannot.
+        </div>
+        {% endif %}
+        <div class="rounded-xl p-4 border space-y-3 text-sm" style="background: var(--bg); border-color: var(--card-border);">
+            {% set rows = [
+                ('Rider', rider.user.full_name),
+                ('Rider code', rider.rider_code),
+                ('Bike', rider.bike_model),
+                ('Plate', rider.plate),
+                ('From', trip.origin or '—'),
+                ('Destination', trip.destination),
+                ('Started', trip.timestamp | bdtime),
+                ('Ended', trip.ended_at | bdtime),
+            ] %}
+            {% for label, value in rows %}
+            <div class="flex justify-between gap-4">
+                <span style="color: var(--text-secondary);">{{ label }}</span>
+                <span class="font-medium text-right" style="color: var(--text-primary);">{{ value }}</span>
+            </div>
+            {% endfor %}
+            <div class="flex justify-between gap-4 items-center">
+                <span style="color: var(--text-secondary);">Rider status</span>{{ rider_status(rider) }}
+            </div>
+        </div>
+        <p class="text-xs mt-4" style="color: var(--text-muted);">Times are Bangladesh time. Refresh this page to see the latest status.</p>
+    </div>
+</div>
+{% endblock %}

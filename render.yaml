@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: saferide
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --threads 4
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: saferide-db
+          property: connectionString
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+databases:
+  - name: saferide-db
+    plan: free

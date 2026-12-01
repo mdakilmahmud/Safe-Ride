@@ -1,11 +1,9 @@
 venv/
+.venv/
 instance/
-static/uploads/
-static/qrcodes/
 __pycache__/
 *.pyc
 .env
 .history/
-Safe-Ride/
-*.py text eol=lf
-*.html text eol=lf
+.pytest_cache/
+*.db

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}Sign up{% endblock %}
 {% block content %}
 
 <div class="min-h-screen flex items-center justify-center px-4 py-12" style="background: var(--bg);">
@@ -20,30 +21,30 @@
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <input type="text" name="first_name" id="first_name" placeholder="First Name" required class="input-field"/>
+                        <input type="text" name="first_name" id="first_name" value="{{ form.get('first_name', '') }}" placeholder="First Name" required class="input-field"/>
                         <p class="text-red-500 text-xs mt-1 hidden" id="first_name_error">Only letters and spaces allowed.</p>
                     </div>
                     <div>
-                        <input type="text" name="last_name" id="last_name" placeholder="Last Name" required class="input-field"/>
+                        <input type="text" name="last_name" id="last_name" value="{{ form.get('last_name', '') }}" placeholder="Last Name" required class="input-field"/>
                         <p class="text-red-500 text-xs mt-1 hidden" id="last_name_error">Only letters and spaces allowed.</p>
                     </div>
                 </div>
 
                 <div>
-                    <input type="text" name="email" id="email" placeholder="Email Address" required class="input-field"/>
+                    <input type="text" name="email" id="email" autocomplete="email" value="{{ form.get('email', '') }}" placeholder="Email Address" required class="input-field"/>
                     <p class="text-red-500 text-xs mt-1 hidden" id="email_error">Please enter a valid email address.</p>
                 </div>
 
                 <div>
-                    <input type="text" name="phone" id="phone" placeholder="Phone Number (e.g. 01XXXXXXXXX)" required class="input-field"/>
+                    <input type="text" name="phone" id="phone" value="{{ form.get('phone', '') }}" placeholder="Phone Number (e.g. 01XXXXXXXXX)" required class="input-field"/>
                     <p class="text-red-500 text-xs mt-1 hidden" id="phone_error">Please enter a valid 11-digit number.</p>
                 </div>
 
                 <select name="gender" required class="input-field">
-                    <option value="" disabled selected>Select Gender</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Prefer not to say">Prefer not to say</option>
+                    <option value="" disabled {% if not form.get('gender') %}selected{% endif %}>Select Gender</option>
+                    <option value="Male" {% if form.get('gender') == 'Male' %}selected{% endif %}>Male</option>
+                    <option value="Female" {% if form.get('gender') == 'Female' %}selected{% endif %}>Female</option>
+                    <option value="Prefer not to say" {% if form.get('gender') == 'Prefer not to say' %}selected{% endif %}>Prefer not to say</option>
                 </select>
 
                 <div class="relative">
@@ -69,19 +70,7 @@
                     <p class="text-red-500 text-xs mt-1 hidden" id="password_error">Passwords do not match.</p>
                 </div>
 
-                <div>
-                    <label class="text-sm mb-2 block" style="color: var(--text-secondary);">Verify account via:</label>
-                    <div class="flex gap-4">
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="radio" name="otp_method" value="email" checked class="accent-blue-600"/>
-                            <span class="text-sm" style="color: var(--text-primary);">Email</span>
-                        </label>
-                        <label class="flex items-center gap-2 cursor-pointer">
-                            <input type="radio" name="otp_method" value="sms" class="accent-blue-600"/>
-                            <span class="text-sm" style="color: var(--text-primary);">SMS (Phone)</span>
-                        </label>
-                    </div>
-                </div>
+                <p class="text-xs" style="color: var(--text-muted);">We will email a 6-digit code to verify your account.</p>
 
                 <button type="submit" class="btn-primary w-full py-3">Create Account</button>
             </form>
