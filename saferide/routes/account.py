@@ -94,7 +94,7 @@ def _identity_error(license_number, nid_number):
 def rider_details():
     """Riders who registered before licence and NID were collected add them here."""
     rider = current_user.rider_profile
-    if not rider or rider.license_number:
+    if not rider or rider.has_documents or rider.status not in ('pending', 'rejected'):
         abort(404)
     license_number = request.form.get('license_number', '').strip().upper()
     nid_number = request.form.get('nid_number', '').strip()
@@ -103,6 +103,7 @@ def rider_details():
         flash(error, 'error')
     else:
         rider.license_number, rider.nid_number = license_number, nid_number
+        rider.status = 'pending'  # a rider rejected for missing documents goes back into review
         db.session.commit()
         flash('Details saved. An admin will review them.', 'success')
     return redirect(url_for('account.dashboard'))

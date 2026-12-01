@@ -77,7 +77,7 @@
             {% elif rider.status in ['rejected', 'suspended'] %}
             <p class="notice notice-danger mb-4">Your rider profile is {{ rider.status }}, so passengers cannot log trips with you.</p>
             {% endif %}
-            {% if not rider.license_number and rider.status == 'pending' %}
+            {% if not rider.has_documents and rider.status in ['pending', 'rejected'] %}
             <form action="/rider-details" method="POST" class="card-flat mb-4">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                 <p class="label">Add your licence and NID so you can be verified</p>
