@@ -4,6 +4,7 @@ import ssl
 import urllib.error
 import urllib.request
 from email.message import EmailMessage
+from email.utils import parseaddr
 
 from flask import current_app
 
@@ -15,7 +16,8 @@ def mail_configured():
     cfg = current_app.config
     if cfg['MAIL_BACKEND'] == 'memory':
         return True
-    return bool(cfg.get('RESEND_API_KEY') or (cfg.get('GMAIL_ADDRESS') and cfg.get('GMAIL_APP_PASSWORD')))
+    return bool(cfg.get('BREVO_API_KEY') or cfg.get('RESEND_API_KEY')
+                or (cfg.get('GMAIL_ADDRESS') and cfg.get('GMAIL_APP_PASSWORD')))
 
 
 def send_email(to, subject, body):
@@ -25,6 +27,8 @@ def send_email(to, subject, body):
         outbox.append({'to': to, 'subject': subject, 'body': body})
         return True
     try:
+        if cfg.get('BREVO_API_KEY'):
+            return _send_brevo(cfg, to, subject, body)
         if cfg.get('RESEND_API_KEY'):
             return _send_resend(cfg, to, subject, body)
         if cfg.get('GMAIL_ADDRESS') and cfg.get('GMAIL_APP_PASSWORD'):
@@ -36,23 +40,36 @@ def send_email(to, subject, body):
     return False
 
 
-def _send_resend(cfg, to, subject, body):
-    payload = json.dumps({'from': cfg['MAIL_FROM'], 'to': [to], 'subject': subject, 'text': body}).encode()
+def _post_json(url, payload, headers, provider):
     req = urllib.request.Request(
-        'https://api.resend.com/emails',
-        data=payload,
-        headers={
-            'Authorization': f"Bearer {cfg['RESEND_API_KEY']}",
-            'Content-Type': 'application/json',
-            'User-Agent': 'saferide/1.1',
-        },
+        url, data=json.dumps(payload).encode(),
+        headers={'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'saferide/1.2', **headers},
     )
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             return 200 <= resp.status < 300
     except urllib.error.HTTPError as err:
-        current_app.logger.error('Resend rejected the email: %s %s', err.code, err.read()[:300])
+        current_app.logger.error('%s rejected the email: %s %s', provider, err.code, err.read()[:300])
         return False
+
+
+def _send_brevo(cfg, to, subject, body):
+    # Brevo delivers from a single verified sender address, so no domain is needed.
+    name, address = parseaddr(cfg['MAIL_FROM'])
+    return _post_json(
+        'https://api.brevo.com/v3/smtp/email',
+        {'sender': {'name': name or 'SafeRide', 'email': address}, 'to': [{'email': to}],
+         'subject': subject, 'textContent': body},
+        {'api-key': cfg['BREVO_API_KEY']}, 'Brevo',
+    )
+
+
+def _send_resend(cfg, to, subject, body):
+    return _post_json(
+        'https://api.resend.com/emails',
+        {'from': cfg['MAIL_FROM'], 'to': [to], 'subject': subject, 'text': body},
+        {'Authorization': f"Bearer {cfg['RESEND_API_KEY']}"}, 'Resend',
+    )
 
 
 def _send_gmail(cfg, to, subject, body):
