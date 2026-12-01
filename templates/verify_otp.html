@@ -1,36 +1,30 @@
 {% extends "base.html" %}
 {% block title %}Verify your account{% endblock %}
 {% block content %}
+<div class="wrap-narrow auth" style="max-width: 440px;">
+    <h1 class="page-title">Check your email</h1>
+    <p class="muted mb-6">We emailed a 6-digit code to <strong style="color: var(--ink);">{{ user.email }}</strong>. It expires in 10 minutes.</p>
 
-<div class="min-h-screen flex items-center justify-center px-4 py-12" style="background: var(--bg);">
-    <div class="w-full max-w-md animate-fade-up">
-        <div class="page-card text-center">
-            <div class="w-16 h-16 bg-blue-50 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4">🔐</div>
-            <h2 class="text-2xl font-extrabold mb-1" style="color: var(--text-primary);">Verify Your Account</h2>
-            <p class="text-sm mb-1" style="color: var(--text-secondary);">We emailed a 6-digit code to</p>
-            <p class="font-semibold mb-4" style="color: var(--text-primary);">{{ user.email }}</p>
-
-            {% if demo_otp %}
-            <div class="bg-yellow-50 border border-yellow-200 rounded-xl px-4 py-3 mb-6 text-sm text-yellow-800">
-                <p class="font-semibold mb-1">Demo Mode — email is not configured</p>
-                <p class="text-2xl font-bold tracking-widest">{{ demo_otp }}</p>
-            </div>
-            {% endif %}
-
-            <form action="/verify-otp" method="POST" class="space-y-4">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                <input type="text" name="otp" placeholder="Enter 6-digit code" maxlength="6" inputmode="numeric"
-                    autocomplete="one-time-code" required class="input-field text-center text-2xl tracking-widest"/>
-                <button type="submit" class="btn-primary w-full py-3">Verify Account</button>
-            </form>
-
-            <form action="/resend-otp" method="POST" class="mt-4">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                <button type="submit" class="text-sm text-blue-600 hover:underline" style="background:none; border:none; cursor:pointer;">Resend code</button>
-            </form>
-            <p class="text-xs mt-3" style="color: var(--text-muted);">The code expires in 10 minutes. Check your spam folder too.</p>
-        </div>
+    {% if demo_otp %}
+    <div class="notice mb-4">
+        <p class="font-semibold mb-1">Demo Mode — email is not configured</p>
+        <p class="mono" style="font-size: 24px; letter-spacing: 0.2em;">{{ demo_otp }}</p>
     </div>
-</div>
+    {% endif %}
 
+    <form action="/verify-otp" method="POST" class="card">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <div class="field">
+            <label class="label" for="otp">Verification code</label>
+            <input type="text" name="otp" id="otp" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" required autofocus class="input otp-input"/>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Verify account</button>
+    </form>
+
+    <form action="/resend-otp" method="POST" class="mt-5 muted">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        Nothing arrived? Check spam, or
+        <button type="submit" class="link" style="background: none; border: 0; padding: 0; cursor: pointer; font: inherit;">resend the code</button>.
+    </form>
+</div>
 {% endblock %}

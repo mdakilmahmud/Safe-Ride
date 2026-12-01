@@ -3,57 +3,48 @@
 {% block title %}Trip history{% endblock %}
 {% block content %}
 
-{% macro trip_card(trip, other_label, other_name) %}
-<a href="/trips/{{ trip.trip_code }}" class="card-hover page-card mb-4 block" style="text-decoration:none;">
-    <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
-        <div class="flex gap-2 flex-wrap items-center">
-            <span class="bg-blue-50 text-blue-700 text-xs font-bold px-3 py-1 rounded-full">{{ trip.trip_code }}</span>
-            {{ trip_status(trip) }}
-            {% if trip.sos_at %}<span class="bg-red-50 text-red-600 text-xs font-bold px-3 py-1 rounded-full">SOS</span>{% endif %}
-        </div>
-        <span class="text-xs" style="color: var(--text-secondary);">{{ trip.timestamp | bdtime }}</span>
+{% macro trip_row(trip, other_label, other_name) %}
+<a href="/trips/{{ trip.trip_code }}" style="text-decoration: none;">
+    <div style="min-width: 0; flex: 1 1 260px;">
+        <p class="row-main">{{ trip.destination }}</p>
+        <p class="row-sub">{{ other_label }}: {{ other_name }} · {{ trip.timestamp | bdtime }} · <span class="mono">{{ trip.trip_code }}</span></p>
     </div>
-    <div class="grid grid-cols-3 gap-3 text-sm">
-        <div>
-            <p class="text-xs mb-0.5" style="color: var(--text-secondary);">{{ other_label }}</p>
-            <p class="font-semibold" style="color: var(--text-primary);">{{ other_name }}</p>
-        </div>
-        <div>
-            <p class="text-xs mb-0.5" style="color: var(--text-secondary);">Destination</p>
-            <p class="font-semibold" style="color: var(--text-primary);">{{ trip.destination }}</p>
-        </div>
-        <div>
-            <p class="text-xs mb-0.5" style="color: var(--text-secondary);">Fare</p>
-            <p class="font-semibold" style="color: var(--text-primary);">৳{{ trip.fare | money }}</p>
-        </div>
+    <div class="flex items-center gap-3 flex-wrap">
+        {% if trip.sos_at %}<span class="badge badge-danger">SOS</span>{% endif %}
+        {{ trip_status(trip) }}
+        <span class="mono" style="font-weight: 500; min-width: 64px; text-align: right;">৳{{ trip.fare | money }}</span>
     </div>
 </a>
 {% endmacro %}
 
-<div class="max-w-3xl mx-auto px-6 py-12">
-    <div class="text-center mb-10 animate-fade-up">
-        <div class="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3">🗂️</div>
-        <h2 class="text-3xl font-extrabold mb-1" style="color: var(--text-primary);">Trip History</h2>
-        <p class="text-sm" style="color: var(--text-secondary);">Only trips you took part in, most recent first</p>
+<div class="wrap page" style="max-width: 860px;">
+    <div class="flex items-end justify-between gap-4 flex-wrap mb-8">
+        <div>
+            <h1 class="page-title">Trip History</h1>
+            <p class="muted">Only trips you took part in, most recent first.</p>
+        </div>
+        <a href="/trip" class="btn btn-primary">Log a trip</a>
     </div>
 
     {% if not as_passenger and not as_rider %}
-        <div class="animate-fade-up page-card text-center py-16">
-            <div class="text-4xl mb-4">📭</div>
-            <p style="color: var(--text-secondary);">No trips logged yet.</p>
-            <a href="/trip" class="btn-primary inline-block mt-4 px-6 py-2.5">Log First Trip</a>
+        <div class="card-flat">
+            <p class="empty">No trips logged yet.</p>
+            <a href="/trip" class="link">Log your first trip</a>
         </div>
     {% endif %}
 
     {% if as_passenger %}
-        <h3 class="font-bold text-lg mb-3" style="color: var(--text-primary);">🧍 As passenger</h3>
-        {% for trip in as_passenger %}{{ trip_card(trip, 'Rider', trip.rider.user.full_name) }}{% endfor %}
+        <section class="card mb-6">
+            <h2 class="card-title">As passenger</h2>
+            <div class="rows">{% for trip in as_passenger %}{{ trip_row(trip, 'Rider', trip.rider.user.full_name) }}{% endfor %}</div>
+        </section>
     {% endif %}
 
     {% if as_rider %}
-        <h3 class="font-bold text-lg mb-3 mt-8" style="color: var(--text-primary);">🏍️ As rider</h3>
-        {% for trip in as_rider %}{{ trip_card(trip, 'Passenger', trip.passenger_name) }}{% endfor %}
+        <section class="card">
+            <h2 class="card-title">As rider</h2>
+            <div class="rows">{% for trip in as_rider %}{{ trip_row(trip, 'Passenger', trip.passenger_name) }}{% endfor %}</div>
+        </section>
     {% endif %}
 </div>
-
 {% endblock %}

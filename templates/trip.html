@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Log a trip{% endblock %}
 {% block content %}
 
@@ -6,70 +7,59 @@
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/jsQR.js') }}"></script>
 
-<div class="min-h-screen flex items-center justify-center px-4 py-12" style="background: var(--bg);">
-    <div class="w-full max-w-md animate-fade-up">
-        <div class="text-center mb-8">
-            <div class="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3">📋</div>
-            <h2 class="text-3xl font-extrabold mb-1" style="color: var(--text-primary);">Log a Trip</h2>
-            <p class="text-sm" style="color: var(--text-secondary);">Enter the rider code and trip details below</p>
-        </div>
+<div class="wrap-narrow auth">
+    <h1 class="page-title">Log a Trip</h1>
+    <p class="muted mb-6">Logging as <strong style="color: var(--ink);">{{ current_user.full_name }}</strong> ({{ current_user.phone }}). The rider must confirm the trip before it counts.</p>
 
-        <div class="page-card">
-            {% if error %}
-            <div class="bg-red-50 border border-red-200 text-red-600 rounded-lg px-4 py-2 mb-4 text-sm">
-                {{ error }}
+    <form action="/trip" method="POST" class="card" id="tripForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+        <div class="field">
+            <label class="label" for="rider_code">Rider code</label>
+            <div class="flex gap-2">
+                <input type="text" name="rider_code" id="rider_code" value="{{ form.get('rider_code', '') }}" placeholder="SR-514516" autocapitalize="characters" required class="input mono flex-1"/>
+                <button type="button" onclick="openScanner()" class="btn btn-ghost" style="white-space: nowrap;">{{ icon('camera') }} Scan QR</button>
             </div>
-            {% endif %}
-
-            <form action="/trip" method="POST" class="space-y-4" id="tripForm">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-
-                <!-- Rider Code + QR Scan -->
-                <div>
-                    <div class="flex gap-2">
-                        <input type="text" name="rider_code" id="rider_code" value="{{ form.get('rider_code', '') }}" placeholder="Rider Code (e.g. SR-514516)" required class="input-field flex-1"/>
-                        <button type="button" onclick="openScanner()" class="btn-secondary px-3 text-sm whitespace-nowrap">📷 Scan</button>
-                    </div>
-                    <p class="text-xs mt-1" style="color: var(--text-muted);">Ask the rider to show their code or QR.</p>
-                </div>
-
-                <p class="text-xs rounded-lg px-3 py-2" style="background: var(--bg); color: var(--text-secondary);">
-                    Logging as <strong>{{ current_user.full_name }}</strong> ({{ current_user.phone }}). The rider must confirm the trip.
-                </p>
-
-                <!-- From (pickup location with map) -->
-                <div>
-                    <label class="text-sm mb-1 block" style="color: var(--text-secondary);">From (Pickup Location)</label>
-                    <input type="text" id="search_input" placeholder="Search pickup location..." class="input-field mb-2"/>
-                    <button type="button" onclick="searchOrigin()" class="btn-secondary w-full py-2 text-sm mb-2">Search Location</button>
-                    <div id="map" class="w-full h-48 rounded-xl border" style="border-color: var(--input-border);"></div>
-                    <input type="text" name="origin" id="origin" value="{{ form.get('origin', '') }}" readonly placeholder="Selected pickup point will appear here..."
-                        class="input-field text-sm mt-2" style="background: var(--bg);"/>
-                    <input type="hidden" name="origin_lat" id="origin_lat" value="{{ form.get('origin_lat', '') }}"/>
-                    <input type="hidden" name="origin_lng" id="origin_lng" value="{{ form.get('origin_lng', '') }}"/>
-                </div>
-
-                <input type="text" name="destination" value="{{ form.get('destination', '') }}" maxlength="200" placeholder="Destination" required class="input-field"/>
-
-                <div>
-                    <input type="number" name="fare" id="fare" value="{{ form.get('fare', '') }}" placeholder="Agreed Fare (BDT)" min="1" max="100000" step="0.01" required class="input-field"/>
-                    <p class="text-red-500 text-xs mt-1 hidden" id="fare_error">Please enter a valid fare amount.</p>
-                </div>
-
-                <button type="submit" class="btn-primary w-full py-3">Log Trip</button>
-            </form>
+            <p class="hint">Ask the rider to show their code or QR.</p>
         </div>
-    </div>
+
+        <div class="field">
+            <label class="label" for="search_input">From (Pickup Location)</label>
+            <div class="flex gap-2 mb-2">
+                <input type="text" id="search_input" placeholder="Search pickup location..." class="input flex-1"/>
+                <button type="button" onclick="searchOrigin()" class="btn btn-ghost">Search</button>
+            </div>
+            <div id="map" class="w-full h-48"></div>
+            <input type="text" name="origin" id="origin" value="{{ form.get('origin', '') }}" readonly aria-label="Selected pickup point" placeholder="Search or tap the map to set the pickup point"
+                class="input mt-2" style="font-size: 14px; background: var(--sunken);"/>
+            <input type="hidden" name="origin_lat" id="origin_lat" value="{{ form.get('origin_lat', '') }}"/>
+            <input type="hidden" name="origin_lng" id="origin_lng" value="{{ form.get('origin_lng', '') }}"/>
+        </div>
+
+        <div class="field">
+            <label class="label" for="destination">Destination</label>
+            <input type="text" name="destination" id="destination" value="{{ form.get('destination', '') }}" maxlength="200" placeholder="Destination" required class="input"/>
+        </div>
+
+        <div class="field">
+            <label class="label" for="fare">Agreed fare (BDT)</label>
+            <input type="number" name="fare" id="fare" value="{{ form.get('fare', '') }}" placeholder="Agreed Fare (BDT)" min="1" max="100000" step="0.01" inputmode="decimal" required class="input"/>
+            <p class="field-error hidden" id="fare_error">Please enter a valid fare amount.</p>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Log trip</button>
+    </form>
 </div>
 
 <!-- QR Scanner Modal -->
-<div id="scannerModal" class="hidden fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center z-50 px-4">
-    <div class="page-card max-w-sm w-full text-center">
-        <h3 class="font-bold text-lg mb-3" style="color: var(--text-primary);">Scan Rider QR Code</h3>
-        <video id="qrVideo" class="w-full rounded-xl mb-3" style="background: #000;"></video>
+<div id="scannerModal" class="hidden fixed inset-0 flex items-center justify-center px-4" style="background: rgba(0,0,0,.8); z-index: 2000;">
+    <div class="card max-w-sm w-full">
+        <h2 class="card-title">Scan rider QR code</h2>
+        <video id="qrVideo" class="w-full mb-3" style="background: #000; border-radius: 6px;"></video>
         <canvas id="qrCanvas" class="hidden"></canvas>
-        <p class="text-xs mb-3" style="color: var(--text-secondary);">Point the camera at the rider's QR code</p>
-        <button type="button" onclick="closeScanner()" class="btn-secondary w-full py-2">Cancel</button>
+        <p class="muted mb-3" style="font-size: 14px;">Point the camera at the rider's QR code.</p>
+        <button type="button" onclick="closeScanner()" class="btn btn-ghost btn-block">Cancel</button>
     </div>
 </div>
 

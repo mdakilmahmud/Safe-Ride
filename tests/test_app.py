@@ -287,6 +287,81 @@ def test_admin_panel_is_restricted_and_can_verify_and_suspend(app):
     assert rider.get('/dashboard').status_code == 302  # suspended accounts are signed out
 
 
+def _staff_setup(app):
+    """A trip, the admin, and one extra user who is promoted in each test."""
+    rider, passenger, code = make_trip(app)
+    admin = new_client(app)
+    r = admin.post('/signup', data={'first_name': 'Admin', 'last_name': 'User', 'email': 'admin@example.com',
+                                    'phone': '01611111111', 'gender': 'Male', 'password': PASSWORD,
+                                    'confirm_password': PASSWORD})
+    assert r.status_code == 302
+    # The admin lands on the panel and is never sent to choose rider or passenger.
+    assert admin.post('/verify-otp', data={'otp': last_code()}).headers['Location'].endswith('/admin')
+    helper = new_client(app)
+    signup(helper, 'helper@example.com', '01622222222', 'Helper')
+    with app.app_context():
+        ids = {
+            'helper': User.query.filter_by(email='helper@example.com').one().id,
+            'rider': RiderProfile.query.one().id,
+            'rider_user': RiderProfile.query.one().user_id,
+        }
+    return admin, helper, passenger, code, ids
+
+
+def test_new_users_are_sent_to_choose_a_role(app, client):
+    signup(client, 'new@example.com', '01712345678', verify=False)
+    assert client.post('/verify-otp', data={'otp': last_code()}).headers['Location'].endswith('/choose-role')
+    logout(client)
+    assert login(client, 'new@example.com').headers['Location'].endswith('/choose-role')
+
+
+def test_only_the_admin_can_grant_staff_roles(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    assert helper.get('/admin').status_code == 404
+    assert helper.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'moderator'}).status_code == 404
+    assert admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'owner'}).status_code == 404
+
+    assert admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'moderator'}).status_code == 302
+    assert helper.get('/admin').status_code == 200
+    # A moderator cannot promote anyone, including themselves.
+    assert helper.post(f"/admin/users/{ids['rider_user']}/staff-role", data={'staff_role': 'moderator'}).status_code == 404
+
+    admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': ''})
+    assert helper.get('/admin').status_code == 404
+
+
+def test_moderator_can_verify_and_suspend_but_not_touch_staff(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'moderator'})
+    assert helper.post(f"/admin/riders/{ids['rider']}/verify").status_code == 302
+    assert 'Verified rider' in passenger.get(f'/trips/{code}').get_data(as_text=True)
+    assert helper.get(f'/trips/{code}').status_code == 200  # staff can open any trip
+
+    with app.app_context():
+        admin_id = User.query.filter_by(email='admin@example.com').one().id
+    helper.post(f'/admin/users/{admin_id}/suspend')
+    assert admin.get('/admin').status_code == 200
+    helper.post(f"/admin/users/{ids['rider_user']}/suspend")
+    with app.app_context():
+        assert db.session.get(User, ids['rider_user']).account_status == 'suspended'
+
+
+def test_support_can_review_but_not_moderate(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'support'})
+    page = helper.get('/admin')
+    assert page.status_code == 200 and '/suspend' not in page.get_data(as_text=True)
+    assert helper.get(f'/trips/{code}').status_code == 200
+    assert helper.post(f"/admin/riders/{ids['rider']}/verify").status_code == 404
+    assert helper.post(f"/admin/users/{ids['rider_user']}/suspend").status_code == 404
+
+    passenger.post(f'/trips/{code}/report', data={'category': 'Fare dispute', 'description': 'Asked for double the fare.'})
+    with app.app_context():
+        from saferide.models import IncidentReport
+        incident_id = IncidentReport.query.one().id
+    assert helper.post(f'/admin/incidents/{incident_id}/resolve').status_code == 302
+
+
 # ── Photos and account ──
 
 def _png():

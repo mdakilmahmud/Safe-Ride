@@ -174,7 +174,7 @@ def upload_photo():
 
 def _may_see_photo(owner):
     """Photos are visible to their owner, admins, and people who shared a trip with the owner."""
-    if owner.id == current_user.id or current_user.is_admin:
+    if owner.id == current_user.id or current_user.is_staff:
         return True
     mine, theirs = current_user.rider_profile, owner.rider_profile
     shared = None

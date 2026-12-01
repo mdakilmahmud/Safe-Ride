@@ -157,7 +157,7 @@ def verify_otp():
             db.session.commit()
             session.clear()
             login_user(user)
-            return redirect(url_for('account.choose_role'))
+            return redirect(home_url(user))
         else:
             user.otp_attempts += 1
             db.session.commit()
@@ -181,11 +181,20 @@ def resend_otp():
     return redirect(url_for('auth.verify_otp'))
 
 
+def home_url(user):
+    """Where a signed-in user lands: the admin on the staff panel, new users on the role choice."""
+    if user.is_admin:
+        return url_for('admin.panel')
+    if user.role == 'none':
+        return url_for('account.choose_role')
+    return url_for('account.dashboard')
+
+
 @bp.route('/login', methods=['GET', 'POST'])
 @limiter.limit('30 per hour', methods=['POST'])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for('account.dashboard'))
+        return redirect(home_url(current_user))
     if request.method == 'POST':
         identifier = request.form.get('identifier', '').strip()
         password = request.form.get('password', '')
@@ -218,7 +227,7 @@ def login():
                 next_url = request.args.get('next')
                 session.clear()
                 login_user(user)
-                return redirect(next_url if is_safe_next(next_url) else url_for('account.dashboard'))
+                return redirect(next_url if is_safe_next(next_url) else home_url(user))
         else:
             if user:
                 user.failed_logins = (user.failed_logins or 0) + 1

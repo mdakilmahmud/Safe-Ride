@@ -1,51 +1,81 @@
 {% extends "base.html" %}
-{% block title %}Profile settings{% endblock %}
+{% block title %}Account settings{% endblock %}
 {% block content %}
-<div class="max-w-2xl mx-auto px-4 py-12 space-y-6">
+<div class="wrap page" style="max-width: 680px;">
+    <h1 class="page-title mb-6">Account settings</h1>
 
-    <div class="page-card">
-        <h2 class="text-2xl font-extrabold mb-4" style="color: var(--text-primary);">Profile settings</h2>
-        <form action="/profile" method="POST" class="space-y-4">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <div class="grid grid-cols-2 gap-3">
-                <input type="text" name="first_name" value="{{ form.get('first_name', '') }}" placeholder="First Name" maxlength="50" required class="input-field"/>
-                <input type="text" name="last_name" value="{{ form.get('last_name', '') }}" placeholder="Last Name" maxlength="50" required class="input-field"/>
+    <form action="/profile" method="POST" class="card mb-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <h2 class="card-title">Your details</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+            <div class="field">
+                <label class="label" for="first_name">First name</label>
+                <input type="text" name="first_name" id="first_name" value="{{ form.get('first_name', '') }}" placeholder="First Name" maxlength="50" required class="input"/>
             </div>
-            <select name="gender" required class="input-field">
+            <div class="field">
+                <label class="label" for="last_name">Last name</label>
+                <input type="text" name="last_name" id="last_name" value="{{ form.get('last_name', '') }}" placeholder="Last Name" maxlength="50" required class="input"/>
+            </div>
+        </div>
+        <div class="field">
+            <label class="label" for="gender">Gender</label>
+            <select name="gender" id="gender" required class="input">
                 {% for g in ['Male', 'Female', 'Prefer not to say'] %}
                 <option value="{{ g }}" {% if form.get('gender') == g %}selected{% endif %}>{{ g }}</option>
                 {% endfor %}
             </select>
-            <p class="text-xs" style="color: var(--text-muted);">Email ({{ current_user.email }}) and phone ({{ current_user.phone }}) cannot be changed here because they are verified.</p>
+            <p class="hint">Email ({{ current_user.email }}) and phone ({{ current_user.phone }}) cannot be changed here because they are verified.</p>
+        </div>
 
-            <h3 class="font-bold text-lg pt-2" style="color: var(--text-primary);">Emergency contact</h3>
-            <p class="text-sm" style="color: var(--text-secondary);">If you press SOS during a trip, we email this person the rider, bike, plate and a live trip link.</p>
-            <input type="text" name="emergency_name" value="{{ form.get('emergency_name', '') }}" placeholder="Contact name" maxlength="100" class="input-field"/>
-            <input type="tel" name="emergency_phone" value="{{ form.get('emergency_phone', '') }}" placeholder="Contact phone (01XXXXXXXXX)" maxlength="11" class="input-field"/>
-            <input type="email" name="emergency_email" value="{{ form.get('emergency_email', '') }}" placeholder="Contact email (needed for SOS alerts)" class="input-field"/>
-            <button type="submit" class="btn-primary">Save changes</button>
-        </form>
-    </div>
+        <hr class="rule" style="margin: 20px 0;"/>
+        <h2 class="card-title" style="margin-bottom: 4px;">Emergency contact</h2>
+        <p class="muted mb-4" style="font-size: 15px;">If you press SOS during a trip, we email this person the rider, bike, plate and a live trip link.</p>
+        <div class="field">
+            <label class="label" for="emergency_name">Contact name</label>
+            <input type="text" name="emergency_name" id="emergency_name" value="{{ form.get('emergency_name', '') }}" placeholder="Contact name" maxlength="100" class="input"/>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+            <div class="field">
+                <label class="label" for="emergency_phone">Contact phone</label>
+                <input type="tel" name="emergency_phone" id="emergency_phone" value="{{ form.get('emergency_phone', '') }}" placeholder="01XXXXXXXXX" maxlength="11" class="input"/>
+            </div>
+            <div class="field">
+                <label class="label" for="emergency_email">Contact email</label>
+                <input type="email" name="emergency_email" id="emergency_email" value="{{ form.get('emergency_email', '') }}" placeholder="Needed for SOS alerts" class="input"/>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save changes</button>
+    </form>
 
-    <div class="page-card">
-        <h3 class="font-bold text-lg mb-4" style="color: var(--text-primary);">Change password</h3>
-        <form action="/profile/password" method="POST" class="space-y-4">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <input type="password" name="current_password" placeholder="Current password" autocomplete="current-password" required class="input-field"/>
-            <input type="password" name="new_password" placeholder="New password" autocomplete="new-password" required class="input-field"/>
-            <input type="password" name="confirm_password" placeholder="Confirm new password" autocomplete="new-password" required class="input-field"/>
-            <button type="submit" class="btn-secondary">Change password</button>
-        </form>
-    </div>
+    <form action="/profile/password" method="POST" class="card mb-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <h2 class="card-title">Change password</h2>
+        <div class="field">
+            <label class="label" for="current_password">Current password</label>
+            <input type="password" name="current_password" id="current_password" placeholder="Current password" autocomplete="current-password" required class="input"/>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+            <div class="field">
+                <label class="label" for="new_password">New password</label>
+                <input type="password" name="new_password" id="new_password" placeholder="New password" autocomplete="new-password" required class="input"/>
+            </div>
+            <div class="field">
+                <label class="label" for="confirm_password">Confirm new password</label>
+                <input type="password" name="confirm_password" id="confirm_password" placeholder="Confirm new password" autocomplete="new-password" required class="input"/>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-ghost">Change password</button>
+    </form>
 
-    <div class="page-card" style="border-color: #fecaca;">
-        <h3 class="font-bold text-lg mb-1 text-red-600">Delete account</h3>
-        <p class="text-sm mb-4" style="color: var(--text-secondary);">This removes your personal details, photo and profiles. Trip records are kept without your name or phone, because the other person on the trip may need them. This cannot be undone.</p>
-        <form action="/profile/delete" method="POST" class="space-y-4" onsubmit="return confirm('Delete your SafeRide account permanently?');">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-            <input type="password" name="password" placeholder="Confirm with your password" autocomplete="current-password" required class="input-field"/>
-            <button type="submit" class="btn-danger">Delete my account</button>
-        </form>
-    </div>
+    <form action="/profile/delete" method="POST" class="card" style="border-color: var(--danger);" onsubmit="return confirm('Delete your SafeRide account permanently?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        <h2 class="card-title" style="color: var(--danger); margin-bottom: 4px;">Delete account</h2>
+        <p class="muted mb-4" style="font-size: 15px;">This removes your personal details, photo and profiles. Trip records are kept without your name or phone, because the other person on the trip may need them. This cannot be undone.</p>
+        <div class="field">
+            <label class="label" for="delete_password">Confirm with your password</label>
+            <input type="password" name="password" id="delete_password" placeholder="Confirm with your password" autocomplete="current-password" required class="input"/>
+        </div>
+        <button type="submit" class="btn btn-danger">Delete my account</button>
+    </form>
 </div>
 {% endblock %}

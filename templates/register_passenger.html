@@ -5,45 +5,37 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}"/>
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 
-<div class="min-h-screen flex items-center justify-center px-4 py-12" style="background: var(--bg);">
-    <div class="w-full max-w-md animate-fade-up">
-        <div class="text-center mb-8">
-            <div class="w-14 h-14 bg-green-50 rounded-2xl flex items-center justify-center text-2xl mx-auto mb-3">🧍</div>
-            <h2 class="text-3xl font-extrabold mb-1" style="color: var(--text-primary);">Passenger Registration</h2>
-            <p class="text-sm" style="color: var(--text-secondary);">Welcome, {{ current_user.first_name }}. Just add your address.</p>
+<div class="wrap-narrow auth">
+    <p class="eyebrow mb-3">Passenger</p>
+    <h1 class="page-title">Passenger Registration</h1>
+    <p class="muted mb-6">Welcome, {{ current_user.first_name }}. Just add your home address.</p>
+
+    <form action="/register-passenger" method="POST" class="card" id="passengerForm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+        {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+        <div class="field">
+            <label class="label" for="search_input">Home address</label>
+            <div class="flex gap-2">
+                <input type="text" id="search_input" placeholder="Search your address..." class="input flex-1"/>
+                <button type="button" onclick="searchAddress()" class="btn btn-ghost">Search</button>
+            </div>
+            <p class="hint">Search or click on the map to select your home location.</p>
         </div>
 
-        <div class="page-card">
-            <form action="/register-passenger" method="POST" class="space-y-4" id="passengerForm">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                {% if error %}
-                <div class="bg-red-50 border border-red-200 text-red-600 rounded-lg px-4 py-2 mb-4 text-sm">
-                    {{ error }}
-                </div>
-                {% endif %}
+        <div id="map" class="w-full h-52 mb-3"></div>
 
-                <div>
-                    <input type="text" id="search_input" placeholder="Search your address..." class="input-field"/>
-                    <p class="text-xs mt-1" style="color: var(--text-muted);">Search or click on the map to select your home location.</p>
-                </div>
-
-                <button type="button" onclick="searchAddress()" class="btn-green w-full py-2.5 text-sm">Search Address</button>
-
-                <div id="map" class="w-full h-52 rounded-xl border" style="border-color: var(--input-border);"></div>
-
-                <div>
-                    <input type="text" name="address" id="address" readonly
-                        placeholder="Selected address will appear here..."
-                        class="input-field text-sm" style="background: var(--bg);"/>
-                    <p class="text-red-500 text-xs mt-1 hidden" id="address_error">Please select a location on the map.</p>
-                </div>
-                <input type="hidden" name="latitude" id="latitude"/>
-                <input type="hidden" name="longitude" id="longitude"/>
-
-                <button type="submit" class="btn-primary w-full py-3">Complete Passenger Registration</button>
-            </form>
+        <div class="field">
+            <input type="text" name="address" id="address" readonly aria-label="Selected address"
+                placeholder="Selected address will appear here..."
+                class="input" style="font-size: 14px; background: var(--sunken);"/>
+            <p class="field-error hidden" id="address_error">Please select a location on the map.</p>
         </div>
-    </div>
+        <input type="hidden" name="latitude" id="latitude"/>
+        <input type="hidden" name="longitude" id="longitude"/>
+
+        <button type="submit" class="btn btn-primary btn-block">Complete passenger registration</button>
+    </form>
 </div>
 
 <script>

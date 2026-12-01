@@ -19,6 +19,7 @@ class User(UserMixin, db.Model):
     photo_data = db.Column(db.LargeBinary, nullable=True)
     photo_updated_at = db.Column(db.DateTime, nullable=True)
     role = db.Column(db.String(20), default='none')
+    staff_role = db.Column(db.String(20), nullable=True)
     account_status = db.Column(db.String(20), default='active', nullable=False)
     is_verified = db.Column(db.Boolean, default=False)
     otp_code = db.Column(db.String(200), nullable=True)
@@ -47,9 +48,29 @@ class User(UserMixin, db.Model):
     def full_name(self):
         return f'{self.first_name} {self.last_name}'
 
+    # Staff roles the admin can grant. The admin is set by ADMIN_EMAILS and is never stored here.
+    STAFF_ROLES = {
+        'moderator': 'Moderator',
+        'support': 'Support',
+    }
+
     @property
     def is_admin(self):
         return self.email in current_app.config['ADMIN_EMAILS']
+
+    @property
+    def is_moderator(self):
+        """May verify riders and suspend ordinary accounts."""
+        return self.is_admin or self.staff_role == 'moderator'
+
+    @property
+    def is_staff(self):
+        """May open the staff panel, see every trip and resolve incident reports."""
+        return self.is_admin or self.staff_role in self.STAFF_ROLES
+
+    @property
+    def staff_label(self):
+        return 'Admin' if self.is_admin else self.STAFF_ROLES.get(self.staff_role)
 
     @property
     def has_photo(self):

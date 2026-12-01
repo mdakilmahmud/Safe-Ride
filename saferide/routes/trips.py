@@ -16,7 +16,7 @@ def _trip_for_user(trip_code):
         abort(404)
     is_passenger = trip.passenger_user_id == current_user.id
     is_rider = trip.rider.user_id == current_user.id
-    if not (is_passenger or is_rider or current_user.is_admin):
+    if not (is_passenger or is_rider or current_user.is_staff):
         abort(404)
     return trip, is_passenger, is_rider
 
