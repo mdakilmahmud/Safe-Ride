@@ -1,4 +1,5 @@
 import io
+import json
 
 from PIL import Image
 
@@ -28,6 +29,28 @@ def test_otp_is_emailed_and_never_shown(client):
     assert mailer.outbox[-1]['to'] == 'new@example.com'
     page = client.get('/verify-otp').get_data(as_text=True)
     assert last_code() not in page and 'Demo Mode' not in page
+
+
+def test_brevo_is_used_when_configured(app, monkeypatch):
+    sent = {}
+
+    class Response:
+        status = 201
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+
+    def fake_urlopen(req, timeout):
+        sent.update(url=req.full_url, key=req.get_header('Api-key'), body=json.loads(req.data))
+        return Response()
+
+    monkeypatch.setattr(mailer.urllib.request, 'urlopen', fake_urlopen)
+    app.config.update(MAIL_BACKEND='auto', BREVO_API_KEY='k', RESEND_API_KEY='unused',
+                      MAIL_FROM='SafeRide <owner@example.com>')
+    with app.app_context():
+        assert mailer.mail_configured() and mailer.send_email('to@example.com', 'Hi', 'Body')
+    assert sent['url'] == 'https://api.brevo.com/v3/smtp/email' and sent['key'] == 'k'
+    assert sent['body'] == {'sender': {'name': 'SafeRide', 'email': 'owner@example.com'},
+                            'to': [{'email': 'to@example.com'}], 'subject': 'Hi', 'textContent': 'Body'}
 
 
 def test_signup_fails_without_email_delivery(app, client):

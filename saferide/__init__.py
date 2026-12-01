@@ -55,6 +55,7 @@ def create_app(config=None):
         PROXY_COUNT=int(os.environ.get('PROXY_COUNT') or '1'),
         ADMIN_EMAILS={e.strip().lower() for e in os.environ.get('ADMIN_EMAILS', '').split(',') if e.strip()},
         ALLOW_DEMO_OTP=_env_bool('ALLOW_DEMO_OTP'),
+        BREVO_API_KEY=os.environ.get('BREVO_API_KEY'),
         RESEND_API_KEY=os.environ.get('RESEND_API_KEY'),
         MAIL_FROM=os.environ.get('MAIL_FROM') or 'SafeRide <onboarding@resend.dev>',
         GMAIL_ADDRESS=os.environ.get('GMAIL_ADDRESS'),
