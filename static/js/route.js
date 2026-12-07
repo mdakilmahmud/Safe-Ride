@@ -8,6 +8,7 @@ function initRouteEstimate(opts) {
     var status = field('route_status');
     var layer = L.layerGroup().addTo(map);
     var requests = 0;
+    var pending = false;
 
     function say(text, isError) {
         status.textContent = text;
@@ -16,6 +17,7 @@ function initRouteEstimate(opts) {
 
     function clear(message) {
         requests++;
+        pending = false;
         layer.clearLayers();
         field('dest_lat').value = field('dest_lng').value = field('route_km').value = '';
         say(message || '');
@@ -35,6 +37,7 @@ function initRouteEstimate(opts) {
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (request !== requests) return;
+                pending = false;
                 if (!data.routes || !data.routes.length) throw new Error('no route');
                 var route = data.routes[0];
                 var km = route.distance / 1000;
@@ -53,11 +56,13 @@ function initRouteEstimate(opts) {
         if (isNaN(from[0]) || isNaN(from[1])) return say('Set the pickup point on the map first.', true);
         clear('Finding the route…');
         var request = requests;
+        pending = true;
         fetch(NOMINATIM + '/search?format=json&countrycodes=bd&limit=1&q=' + encodeURIComponent(query))
             .then(function (r) { return r.json(); })
             .then(function (places) {
                 if (request !== requests) return;
                 if (!places.length) {
+                    pending = false;
                     return say('Could not find that destination on the map. You can still log the trip without a route.', true);
                 }
                 var to = [parseFloat(places[0].lat), parseFloat(places[0].lon)];
@@ -66,12 +71,16 @@ function initRouteEstimate(opts) {
                 return drawRoute(from, to, request);
             })
             .catch(function () {
-                if (request === requests) say('The route is not available right now. You can still log the trip.', true);
+                if (request !== requests) return;
+                pending = false;
+                field('route_km').value = '';
+                say('The route is not available right now. You can still log the trip.', true);
             });
     }
 
     field('route_btn').addEventListener('click', estimate);
     // A route for the old destination or pickup would be wrong, so drop it when either changes.
-    destination.addEventListener('input', function () { if (field('dest_lat').value) clear(); });
-    return { clear: function () { if (field('dest_lat').value) clear('The pickup point changed. Press the button again for the route.'); } };
+    // "pending" covers a lookup still on its way, so its late answer cannot attach to the edited trip.
+    destination.addEventListener('input', function () { if (pending || field('dest_lat').value) clear(); });
+    return { clear: function () { if (pending || field('dest_lat').value) clear('The pickup point changed. Press the button again for the route.'); } };
 }
