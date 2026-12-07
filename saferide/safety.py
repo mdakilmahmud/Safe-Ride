@@ -69,8 +69,9 @@ def send_sos(trip, user):
 def send_overdue_alerts():
     """Alert once for every active trip that has run past its check-in time. Returns how many were handled."""
     now = utcnow()
+    # Random order, so trips whose emails keep failing cannot hold every batch and starve the rest.
     due = Trip.query.filter(Trip.status == 'active', Trip.check_in_due_at < now,
-                            Trip.overdue_alert_at.is_(None)).limit(20).all()
+                            Trip.overdue_alert_at.is_(None)).order_by(db.func.random()).limit(20).all()
     handled = 0
     for trip in due:
         # Claim the trip first, so two workers checking at the same moment send one alert, not two.
