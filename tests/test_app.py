@@ -831,6 +831,9 @@ def test_trip_keeps_destination_point_and_route_distance(app):
         trip = Trip.query.filter_by(trip_code=second).one()
         assert (trip.dest_lat, trip.dest_lng, trip.route_km) == (23.7461, 90.3742, 11.76)
     assert 'About 11.8 km' in passenger.get(f'/trips/{second}').get_data(as_text=True)
+    # A form sent back with an error keeps the route, so resubmitting does not lose it.
+    retry = passenger.post('/trip', data={**data, 'fare': ''}).get_data(as_text=True)
+    assert 'id="route_km" value="11.76"' in retry and 'id="dest_lat" value="23.7461"' in retry
     # Nonsense from the browser is dropped rather than stored.
     passenger.post(f'/trips/{second}/cancel')
     third = passenger.post('/trip', data={**data, 'dest_lat': '999', 'route_km': '-4'}).headers['Location'].rsplit('/', 1)[-1]

@@ -57,9 +57,9 @@
                 <button type="button" id="route_btn" class="btn btn-ghost btn-sm">{{ icon('pin') }} Show route and fare guide</button>
                 <p class="hint" id="route_status" role="status" style="margin: 0; flex: 1 1 240px;">Optional. Shows the road route on the map above.</p>
             </div>
-            <input type="hidden" name="dest_lat" id="dest_lat"/>
-            <input type="hidden" name="dest_lng" id="dest_lng"/>
-            <input type="hidden" name="route_km" id="route_km"/>
+            <input type="hidden" name="dest_lat" id="dest_lat" value="{{ form.get('dest_lat', '') }}"/>
+            <input type="hidden" name="dest_lng" id="dest_lng" value="{{ form.get('dest_lng', '') }}"/>
+            <input type="hidden" name="route_km" id="route_km" value="{{ form.get('route_km', '') }}"/>
         </div>
 
         <div class="field">

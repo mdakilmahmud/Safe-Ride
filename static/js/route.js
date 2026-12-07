@@ -79,6 +79,19 @@ function initRouteEstimate(opts) {
     }
 
     field('route_btn').addEventListener('click', estimate);
+    // The form came back from the server (a warning or an error) with a route already worked out: draw it again.
+    (function restore() {
+        var from = [parseFloat(field('origin_lat').value), parseFloat(field('origin_lng').value)];
+        var to = [parseFloat(field('dest_lat').value), parseFloat(field('dest_lng').value)];
+        if ([from[0], from[1], to[0], to[1]].some(isNaN)) return;
+        pending = true;
+        var request = requests;
+        drawRoute(from, to, request).catch(function () {
+            if (request !== requests) return;
+            pending = false;
+            say(field('route_km').value ? 'Route of about ' + parseFloat(field('route_km').value).toFixed(1) + ' km kept.' : '');
+        });
+    })();
     // A route for the old destination or pickup would be wrong, so drop it when either changes.
     // "pending" covers a lookup still on its way, so its late answer cannot attach to the edited trip.
     destination.addEventListener('input', function () { if (pending || field('dest_lat').value) clear(); });
