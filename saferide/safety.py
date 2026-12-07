@@ -80,8 +80,7 @@ def send_overdue_alerts():
         passenger = trip.passenger
         if not claimed or not passenger:
             continue
-        handled += 1
-        send_email(
+        delivered = send_email(
             passenger.email,
             'Is your SafeRide trip finished?',
             f'Your trip to {trip.destination} has run longer than the {trip.expected_minutes} minutes you expected.\n\n'
@@ -89,14 +88,20 @@ def send_overdue_alerts():
             'If you are in danger, call 999.\n',
         )
         if passenger.alert_email:
-            send_email(
+            delivered = send_email(
                 passenger.alert_email,
                 f"{passenger.full_name}'s SafeRide trip is overdue",
                 f'{passenger.full_name} expected this trip to take about {trip.expected_minutes} minutes. '
                 'It has not been marked as finished, and they listed you as their emergency contact.\n\n'
                 f'{_trip_summary(trip)}\nTheir phone: {passenger.phone}\n\n'
                 'They may simply have forgotten to end the trip. Try to reach them; if you cannot, call 999.\n',
-            )
+            ) or delivered
+        if delivered:
+            handled += 1
+        else:
+            # Nobody was reached (mail provider down): release the claim so the next check tries again.
+            Trip.query.filter_by(id=trip.id, overdue_alert_at=now).update({'overdue_alert_at': None})
+            db.session.commit()
     return handled
 
 
