@@ -74,6 +74,11 @@ def rider_action(rider_id, action):
         return redirect(url_for('admin.panel'))
     rider.status = RIDER_ACTIONS[action]
     rider.reviewed_at = utcnow()
+    # A fresh decision answers any appeal still waiting, so it cannot be accepted later and undo this.
+    Appeal.query.filter_by(rider_id=rider.id, status='open').update({
+        'status': 'accepted' if action == 'verify' else 'declined',
+        'decided_at': utcnow(), 'decided_by_id': current_user.id,
+    })
     db.session.commit()
     flash(f'Rider {rider.rider_code} is now {rider.status}.', 'success')
     return redirect(url_for('admin.panel'))
@@ -85,6 +90,9 @@ def decide_appeal(appeal_id, decision):
     appeal = db.session.get(Appeal, appeal_id)
     if not appeal or decision not in ('accept', 'decline'):
         abort(404)
+    if decision == 'accept' and appeal.rider.status not in ('rejected', 'suspended'):
+        flash('This rider is no longer rejected or suspended, so there is nothing to accept.', 'error')
+        return redirect(url_for('admin.panel') + '#appeals')
     status = 'accepted' if decision == 'accept' else 'declined'
     # Conditional, so two moderators answering at once cannot both decide it.
     decided = Appeal.query.filter_by(id=appeal.id, status='open').update({

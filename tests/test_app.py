@@ -761,6 +761,21 @@ def test_rider_appeal_flow(app):
         assert db.session.get(Appeal, second).status == 'accepted'
 
 
+def test_moderator_decision_closes_an_open_appeal(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    rider = new_client(app)
+    login(rider, 'rider@example.com')
+    admin.post(f"/admin/riders/{ids['rider']}/reject")
+    rider.post('/rider-appeal', data={'message': 'My licence was renewed last week, please check again.'})
+    admin.post(f"/admin/riders/{ids['rider']}/verify")
+    with app.app_context():
+        appeal = Appeal.query.one()
+        assert appeal.status == 'accepted'
+    admin.post(f'/admin/appeals/{appeal.id}/accept')
+    with app.app_context():
+        assert db.session.get(RiderProfile, ids['rider']).status == 'verified'
+
+
 def test_prefer_female_rider_warns_before_logging(app):
     rider, passenger, code = make_trip(app)
     passenger.post(f'/trips/{code}/cancel')
