@@ -28,7 +28,7 @@
         {% if confirm_rider %}
         <div class="notice mb-4" role="alert">
             <p><strong>This rider is not registered as female.</strong> You asked to be warned before riding with a rider who is not.</p>
-            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="accept_rider" value="{{ form.get('rider_code', '') | upper }}" required/> Log the trip with this rider anyway</label>
+            <label class="flex items-center gap-2 mt-2"><input type="checkbox" name="accept_rider" value="{{ confirm_rider }}" required/> Log the trip with this rider anyway</label>
         </div>
         {% endif %}
 

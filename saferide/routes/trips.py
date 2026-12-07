@@ -60,7 +60,7 @@ def log_trip():
             return render_template('trip.html', error=error, form=form, durations=Trip.DURATIONS), 400
         if current_user.prefers_female_rider and rider.user.gender != 'Female' and form.get('accept_rider') != rider.rider_code:
             # SafeRide does not assign riders, so the preference can only warn before the trip is logged.
-            return render_template('trip.html', form=form, durations=Trip.DURATIONS, confirm_rider=True)
+            return render_template('trip.html', form=form, durations=Trip.DURATIONS, confirm_rider=rider.rider_code)
 
         trip = Trip(
             trip_code=generate_trip_code(),
