@@ -62,6 +62,7 @@ def create_app(config=None):
         GMAIL_APP_PASSWORD=os.environ.get('GMAIL_APP_PASSWORD'),
         MAIL_BACKEND=os.environ.get('MAIL_BACKEND', 'auto'),
         AUTO_MIGRATE=True,
+        OVERDUE_CHECK_SECONDS=60,
         # Hosts the app answers for; links in emails are built from the request host.
         TRUSTED_HOSTS=[h.strip() for h in os.environ.get('TRUSTED_HOSTS', '').split(',') if h.strip()] or None,
     )
@@ -93,6 +94,8 @@ def create_app(config=None):
 
     _register_security(app)
     _register_errors(app)
+    from . import safety
+    safety.register(app)
 
     if app.config['AUTO_MIGRATE']:
         with app.app_context():

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_status.html" import trip_status, rider_status, post_button %}
+{% from "_status.html" import trip_status, rider_status, reputation, post_button %}
 {% from "_icons.html" import icon %}
 {% block title %}Trip {{ trip.trip_code }}{% endblock %}
 {% block content %}
@@ -22,6 +22,15 @@
     </p>
     {% endif %}
 
+    {% if trip.is_overdue %}
+    <p class="notice mb-4">
+        <strong>This trip is running longer than planned.</strong>
+        {% if trip.overdue_alert_at %}The passenger and their emergency contact were emailed at {{ trip.overdue_alert_at | bdtime }}.
+        {% else %}The passenger and their emergency contact are being emailed.{% endif %}
+        End the trip if you have arrived.
+    </p>
+    {% endif %}
+
     {% if rider.status != 'verified' and is_passenger and trip.is_open %}
     <p class="notice mb-4">SafeRide has not verified this rider's licence and ID yet. Check that the plate below matches the bike before you ride.</p>
     {% endif %}
@@ -37,6 +46,7 @@
                 <p class="eyebrow">Rider</p>
                 <p style="font-size: 20px; font-weight: 600;">{{ rider.user.full_name }}</p>
                 <p class="muted" style="font-size: 15px;">{{ rider.bike_model }}</p>
+                <p class="muted" style="font-size: 14.5px;">{{ reputation(rider.user.reputation) }}</p>
             </div>
             <div class="text-right">
                 <span class="plate plate-sm">{{ rider.rider_code }}</span>
@@ -55,11 +65,15 @@
                 ('Rider confirmed', trip.confirmed_at | bdtime),
                 ('Ended', trip.ended_at | bdtime),
             ] %}
+            {% if trip.status == 'active' and trip.check_in_due_at %}
+            {% set rows = rows + [('Check-in due', trip.check_in_due_at | bdtime)] %}
+            {% endif %}
             {% for label, value in rows %}
             <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
             {% endfor %}
             {% if is_rider or current_user.is_staff %}
             <div><dt>Passenger phone</dt><dd>{{ trip.passenger_phone or '—' }}</dd></div>
+            {% if trip.passenger %}<div><dt>Passenger rating</dt><dd>{{ reputation(trip.passenger.reputation) }}</dd></div>{% endif %}
             {% endif %}
         </dl>
 
@@ -74,8 +88,11 @@
             {% if trip.status == 'active' and (is_rider or is_passenger) %}
                 {{ post_button(base ~ '/complete', 'End trip — arrived safely', 'btn-primary') }}
             {% endif %}
+            {% if trip.status == 'active' and is_passenger and trip.check_in_due_at and not trip.overdue_alert_at %}
+                {{ post_button(base ~ '/extend', 'Still riding — add 15 minutes', 'btn-secondary') }}
+            {% endif %}
             {% if trip.is_open and (is_rider or is_passenger) %}
-                {{ post_button(base ~ '/sos', 'SOS again' if trip.sos_at else 'SOS', 'btn btn-sos', 'Raise an SOS for this trip? Your emergency contact will be emailed if you set one.') }}
+                {{ post_button(base ~ '/sos', 'SOS again' if trip.sos_at else 'SOS', 'btn btn-sos', 'Raise an SOS for this trip? Your emergency contact will be emailed if they have agreed to receive alerts.') }}
             {% endif %}
         </div>
         {% if trip.status == 'pending' and is_passenger %}
@@ -83,10 +100,58 @@
         {% endif %}
     </section>
 
+    {% if trip.status == 'completed' and (is_passenger or (is_rider and trip.passenger_user_id)) %}
+    <section class="card mb-6">
+        <h2 class="card-title" style="margin-bottom: 4px;">Rate {{ 'the rider' if is_passenger else 'the passenger' }}</h2>
+        {% if my_rating %}
+        <p class="muted" style="font-size: 15px;">You gave {{ my_rating.stars }} out of 5. Thank you.</p>
+        {% else %}
+        <p class="muted mb-3" style="font-size: 15px;">Ratings build the trust score other people see. Your comment is read only by SafeRide staff.</p>
+        <form action="{{ base }}/rate" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <fieldset class="field" style="border: 0; padding: 0; margin-left: 0; margin-right: 0;">
+                <legend class="label">Stars</legend>
+                <div class="flex gap-4 flex-wrap">
+                    {% for n in range(1, 6) %}
+                    <label class="flex items-center gap-2"><input type="radio" name="stars" value="{{ n }}" required/> {{ n }}</label>
+                    {% endfor %}
+                </div>
+                <p class="hint">1 is poor, 5 is excellent.</p>
+            </fieldset>
+            <div class="field">
+                <label class="label" for="comment">Comment (optional)</label>
+                <input type="text" name="comment" id="comment" maxlength="300" class="input"/>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Save rating</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% if ratings %}
+    <section class="card mb-6">
+        <h2 class="card-title">Ratings on this trip (staff only)</h2>
+        {% for r in ratings %}
+        <p class="tile mb-2" style="font-size: 14.5px;"><strong>{{ r.stars }}/5</strong> from {{ r.rater.full_name }}{% if r.comment %} · {{ r.comment }}{% endif %}</p>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    {% if trip.is_open and (is_passenger or is_rider) %}
+    <section class="card mb-6">
+        <h2 class="card-title" style="margin-bottom: 4px;">Live location</h2>
+        <p class="muted mb-3" style="font-size: 15px;">Show where you are on the shared trip page until the trip ends. Keep this page open with the screen on; phones stop sending when the browser is closed or locked.</p>
+        <div class="flex items-center gap-3 flex-wrap">
+            <button type="button" id="liveToggle" class="btn btn-ghost btn-sm">{{ icon('pin') }} <span>Share my live location</span></button>
+            <p class="hint" id="liveStatus" role="status" style="margin: 0;"></p>
+        </div>
+    </section>
+    {% endif %}
+
     {% if share_url and (is_passenger or is_rider) %}
     <section class="card mb-6">
         <h2 class="card-title" style="margin-bottom: 4px;">Share this trip</h2>
-        <p class="muted mb-3" style="font-size: 15px;">Send this link to family or a friend. Anyone with the link can see the rider, bike, plate and trip status — no account needed.</p>
+        <p class="muted mb-3" style="font-size: 15px;">Send this link to family or a friend. Anyone with the link can see the rider, bike, plate, trip status and your live location while you share it — no account needed.</p>
         <div class="flex gap-2">
             <input type="text" id="shareUrl" readonly value="{{ share_url }}" aria-label="Share link" class="input mono flex-1" style="font-size: 14px;"/>
             <button type="button" class="btn btn-ghost" id="copyShare">Copy</button>
@@ -133,4 +198,81 @@
     });
 })();
 </script>
+{% if trip.is_open and (is_passenger or is_rider) %}
+<script>
+(function () {
+    var URL = {{ (base ~ '/location') | tojson }}, KEY = 'live:' + {{ trip.trip_code | tojson }};
+    var toggle = document.getElementById('liveToggle'), label = toggle.querySelector('span');
+    var status = document.getElementById('liveStatus');
+    var watch = null, lastSent = 0;
+    var ERRORS = {
+        1: 'Location is blocked for this site. Allow it in your browser settings.',
+        2: 'Your device could not work out its location. Turn on GPS.',
+        3: 'Finding your location took too long. Try again.'
+    };
+
+    function say(text, isError) { status.textContent = text; status.className = isError ? 'field-error' : 'hint'; }
+
+    var csrf = {{ csrf_token() | tojson }};
+
+    function send(body) {
+        return fetch(URL, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify(body)
+        });
+    }
+
+    // The form token on this page expires after an hour; a long trip fetches a fresh one and retries.
+    function post(body) {
+        return send(body).then(function (r) {
+            if (r.status !== 400) return r;
+            return fetch(location.href, { credentials: 'same-origin' })
+                .then(function (page) { return page.text(); })
+                .then(function (html) {
+                    var field = new DOMParser().parseFromString(html, 'text/html').querySelector('input[name=csrf_token]');
+                    if (!field) return r;
+                    csrf = field.value;
+                    // Sharing was stopped while the token was being fetched: do not put the position back.
+                    if (!body.stop && watch === null) return r;
+                    return send(body);
+                });
+        });
+    }
+
+    function stop(tellServer) {
+        if (watch !== null) navigator.geolocation.clearWatch(watch);
+        watch = null;
+        sessionStorage.removeItem(KEY);
+        label.textContent = 'Share my live location';
+        if (tellServer) post({ stop: 1 }).catch(function () {});
+    }
+
+    function start() {
+        if (!navigator.geolocation) return say('This browser cannot share its location.', true);
+        sessionStorage.setItem(KEY, '1');
+        label.textContent = 'Stop sharing';
+        say('Finding your location…');
+        watch = navigator.geolocation.watchPosition(function (pos) {
+            if (Date.now() - lastSent < 10000) return;
+            lastSent = Date.now();
+            post({ lat: pos.coords.latitude, lng: pos.coords.longitude }).then(function (r) {
+                if (r.status === 409) { stop(false); return say('The trip has ended, so sharing stopped.'); }
+                if (!r.ok) return say('Could not send your location. Retrying…', true);
+                say('Sharing. Last sent at ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.');
+            }).catch(function () { say('No connection. Retrying…', true); });
+        }, function (err) {
+            stop(false);
+            say(ERRORS[err.code] || ERRORS[2], true);
+        }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+    }
+
+    toggle.addEventListener('click', function () {
+        if (watch === null) { start(); } else { stop(true); say('Sharing stopped.'); }
+    });
+    // Carry on after a page reload within the same tab, since the person already chose to share this trip.
+    if (sessionStorage.getItem(KEY)) start();
+})();
+</script>
+{% endif %}
 {% endblock %}

@@ -16,3 +16,8 @@
     <button type="submit" class="{{ cls }} btn-sm">{{ label }}</button>
 </form>
 {%- endmacro %}
+
+{% macro reputation(rep) -%}
+{% if rep.count %}{{ rep.average }} out of 5 from {{ rep.count }} rating{{ '' if rep.count == 1 else 's' }}{% if rep.score is not none %} · trust score {{ rep.score }}/100{% endif %}
+{% else %}No ratings yet{% endif %}
+{%- endmacro %}

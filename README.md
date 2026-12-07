@@ -37,7 +37,11 @@ Riders register once with their bike details and receive a **unique Rider Code a
 | 🧍 Passenger Registration | Interactive map-based address picker (Leaflet + OpenStreetMap) |
 | 📋 Trip Logging | Trip is tied to the passenger's account and must be confirmed by the rider |
 | 🔗 Trip Sharing | Read-only link for family, with rider, bike, plate and live status |
-| 🚨 SOS | Flags the trip for admins and emails the passenger's emergency contact |
+| 🚨 SOS | Flags the trip for admins and emails the emergency contact of whoever pressed it (at most 3 emails per person per trip) |
+| ✅ Emergency contact consent | The contact gets one email with a link and receives alerts only after agreeing; they can stop them at any time |
+| 📍 Live location | A participant can share their position on the trip's share link until the trip ends |
+| ⏱️ Check-in | The passenger picks an expected duration; 15 minutes past it the passenger and their contact are emailed |
+| ⭐ Ratings | Rider and passenger rate each other after a completed trip; a trust score appears after 3 ratings |
 | 📝 Incident Reports | Either party can report a trip; admins review and resolve |
 | 📷 QR Scanner | Live camera-based QR scan to auto-fill rider code before a trip |
 | 👤 Dashboard & Profile | Edit profile, emergency contact, password, photo; delete account |
@@ -149,7 +153,7 @@ tailwindcss -c tailwind.config.js -i static/css/tailwind.src.css -o static/css/t
 | `DATABASE_URL` | PostgreSQL connection string. Without it data is lost on every redeploy |
 | `BREVO_API_KEY` + `MAIL_FROM`, or `RESEND_API_KEY` + `MAIL_FROM`, or `GMAIL_ADDRESS` + `GMAIL_APP_PASSWORD` | Email delivery for OTP, password reset and SOS. Brevo works with a single verified sender address; Resend needs a verified domain to reach anyone but the account owner; Gmail SMTP is blocked on Render's free plan |
 | `ADMIN_EMAILS` | The admin's email (comma-separated if more than one). Only these accounts have full access and can grant staff roles |
-| `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere |
+| `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere. Required for overdue-trip alerts, whose links use the first host listed |
 | `PROXY_COUNT` | Reverse proxies in front of the app (1 on Render) |
 | `RATELIMIT_STORAGE_URI` | Optional Redis URL; needed if you run more than one worker |
 

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_status.html" import trip_status, rider_status %}
+{% from "_status.html" import trip_status, rider_status, reputation %}
 {% block title %}Shared trip{% endblock %}
 {% block content %}
 {% set rider = trip.rider %}
@@ -14,6 +14,17 @@
         <strong>SOS was raised on this trip at {{ trip.sos_at | bdtime }}.</strong> Try to reach them, and call
         <a href="tel:999" class="font-bold underline">999</a> if you cannot.
     </p>
+    {% endif %}
+    <p class="notice mb-4{% if not trip.is_overdue %} hidden{% endif %}" id="overdueNotice">
+        <strong>This trip is running longer than planned.</strong> Try to reach them, and call
+        <a href="tel:999" class="font-bold underline">999</a> if you cannot.
+    </p>
+    {% if trip.is_open or trip.sos_at %}
+    <section class="card mb-6">
+        <h2 class="card-title" style="margin-bottom: 4px;">Live location</h2>
+        <p class="muted mb-3" style="font-size: 15px;" id="liveNote" role="status">{% if trip.has_live_location %}Loading…{% else %}Not being shared right now.{% endif %}</p>
+        <div id="liveMap" class="map{% if not trip.has_live_location %} hidden{% endif %}"></div>
+    </section>
     {% endif %}
     <section class="card">
         <span class="plate">{{ rider.rider_code }}</span>
@@ -31,8 +42,59 @@
             <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
             {% endfor %}
             <div><dt>Rider status</dt><dd>{{ rider_status(rider) }}</dd></div>
+            <div><dt>Rider rating</dt><dd>{{ reputation(rider.user.reputation) }}</dd></div>
         </dl>
     </section>
-    <p class="hint">Times are Bangladesh time. Refresh this page to see the latest status.</p>
+    <p class="hint">Times are Bangladesh time. This page updates on its own while the trip is running.</p>
 </div>
+{% if trip.is_open or trip.sos_at %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}"/>
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+<script>
+(function () {
+    var STATUS = {{ trip.status | tojson }}, SOS = {{ (trip.sos_at is not none) | tojson }};
+    var box = document.getElementById('liveMap'), note = document.getElementById('liveNote');
+    var map = null, marker = null;
+
+    function ago(seconds) {
+        if (seconds < 60) return 'less than a minute ago';
+        var m = Math.round(seconds / 60);
+        return m + (m === 1 ? ' minute ago' : ' minutes ago');
+    }
+
+    function show(loc) {
+        if (!loc) {
+            box.classList.add('hidden');
+            note.textContent = 'Not being shared right now.';
+            return;
+        }
+        box.classList.remove('hidden');
+        if (!map) {
+            map = L.map('liveMap').setView([loc.lat, loc.lng], 16);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors' }).addTo(map);
+            marker = L.marker([loc.lat, loc.lng]).addTo(map);
+        } else {
+            marker.setLatLng([loc.lat, loc.lng]);
+            map.panTo([loc.lat, loc.lng]);
+        }
+        note.textContent = 'Last updated ' + ago(loc.age) + '.' + (loc.age > 180 ? ' Their phone may have stopped sending.' : '');
+    }
+
+    function poll() {
+        fetch(location.pathname + '/live', { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (!data) return;
+                // Status or SOS changed: reload so the whole page reflects it.
+                if (data.status !== STATUS || data.sos !== SOS) return location.reload();
+                document.getElementById('overdueNotice').classList.toggle('hidden', !data.overdue);
+                show(data.location);
+            })
+            .catch(function () {});
+    }
+    poll();
+    if (STATUS === 'pending' || STATUS === 'active') setInterval(poll, 20000);
+})();
+</script>
+{% endif %}
 {% endblock %}

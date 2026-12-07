@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_status.html" import trip_status, rider_status, post_button %}
+{% from "_status.html" import trip_status, rider_status, reputation, post_button %}
 {% from "_icons.html" import icon %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
@@ -97,6 +97,7 @@
             <dl class="kv mt-4">
                 <div><dt>Bike</dt><dd>{{ rider.bike_model }}</dd></div>
                 <div><dt>Plate</dt><dd>{{ rider.plate }}</dd></div>
+                <div><dt>Your rating</dt><dd>{{ reputation(user.reputation) }}</dd></div>
             </dl>
             <p class="mt-4"><a href="/history" class="link">View your ride history</a></p>
         </section>
@@ -108,7 +109,7 @@
             <dl class="kv">
                 <div><dt>Passenger code</dt><dd class="mono">{{ passenger.passenger_code }}</dd></div>
                 <div><dt>Home address</dt><dd>{{ passenger.address or '—' }}</dd></div>
-                <div><dt>Emergency contact</dt><dd>{{ user.emergency_name or 'Not set' }}</dd></div>
+                <div><dt>Emergency contact</dt><dd>{{ user.emergency_name or 'Not set' }}{% if user.emergency_email and not user.emergency_confirmed_at %} (waiting for them to agree){% endif %}</dd></div>
             </dl>
             <p class="mt-4"><a href="/history" class="link">View your trips</a></p>
         </section>

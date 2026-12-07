@@ -53,6 +53,16 @@
             <p class="field-error hidden" id="fare_error">Please enter a valid fare amount.</p>
         </div>
 
+        <div class="field">
+            <label class="label" for="expected_minutes">How long should the trip take?</label>
+            <select name="expected_minutes" id="expected_minutes" class="input">
+                {% for m in durations %}
+                <option value="{{ m }}"{% if (form.get('expected_minutes') or 30) | int == m %} selected{% endif %}>About {{ m }} minutes</option>
+                {% endfor %}
+            </select>
+            <p class="hint">If the trip is still running 15 minutes after this, we email you and your emergency contact.</p>
+        </div>
+
         <button type="submit" class="btn btn-primary btn-block">Log trip</button>
     </form>
 </div>

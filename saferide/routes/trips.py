@@ -1,9 +1,13 @@
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
-from flask_login import current_user, login_required
+from datetime import timedelta
 
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+from sqlalchemy.exc import IntegrityError
+
+from .. import safety
 from ..extensions import db, limiter
-from ..mailer import send_email
-from ..models import IncidentReport, RiderProfile, Trip, generate_share_token, generate_trip_code
+from ..models import (IncidentReport, Rating, RiderProfile, Trip, TripAlert, generate_share_token,
+                      generate_trip_code)
 from ..utils import parse_coordinate, parse_fare, utcnow
 
 bp = Blueprint('trips', __name__)
@@ -31,6 +35,10 @@ def log_trip():
         destination = form.get('destination', '').strip()[:200]
         origin = form.get('origin', '').strip()[:300]
         fare = parse_fare(form.get('fare'))
+        try:
+            expected_minutes = int(form.get('expected_minutes', 30))
+        except ValueError:
+            expected_minutes = 0
 
         error = None
         rider = RiderProfile.query.filter_by(rider_code=rider_code).first() if rider_code else None
@@ -46,8 +54,10 @@ def log_trip():
             error = 'Please enter your destination.'
         elif fare is None:
             error = 'Please enter a valid fare amount greater than 0.'
+        elif expected_minutes not in Trip.DURATIONS:
+            error = 'Please choose how long the trip should take.'
         if error:
-            return render_template('trip.html', error=error, form=form), 400
+            return render_template('trip.html', error=error, form=form, durations=Trip.DURATIONS), 400
 
         trip = Trip(
             trip_code=generate_trip_code(),
@@ -61,13 +71,15 @@ def log_trip():
             origin_lng=parse_coordinate(form.get('origin_lng'), 180),
             destination=destination,
             fare=fare,
+            expected_minutes=expected_minutes,
             status='pending',
         )
         db.session.add(trip)
         db.session.commit()
         flash('Trip logged. Ask the rider to confirm it from their dashboard.', 'success')
         return redirect(url_for('trips.detail', trip_code=trip.trip_code))
-    return render_template('trip.html', form={'rider_code': request.args.get('rider_code', '')})
+    return render_template('trip.html', form={'rider_code': request.args.get('rider_code', '')},
+                           durations=Trip.DURATIONS)
 
 
 @bp.route('/trips/<trip_code>')
@@ -75,8 +87,21 @@ def log_trip():
 def detail(trip_code):
     trip, is_passenger, is_rider = _trip_for_user(trip_code)
     share_url = url_for('trips.shared', token=trip.share_token, _external=True) if trip.share_token else None
+    ratings = Rating.query.filter_by(trip_id=trip.id).all()
+    my_rating = next((r for r in ratings if r.rater_id == current_user.id), None)
     return render_template('trip_detail.html', trip=trip, is_passenger=is_passenger, is_rider=is_rider,
-                           share_url=share_url, categories=IncidentReport.CATEGORIES)
+                           share_url=share_url, categories=IncidentReport.CATEGORIES,
+                           my_rating=my_rating, ratings=ratings if current_user.is_staff else [])
+
+
+def _flag_sos(trip, now):
+    """Record the SOS before the slow email, and only while the trip is still open."""
+    flagged = Trip.query.filter(Trip.id == trip.id, Trip.status.in_(('pending', 'active')), Trip.sos_at.is_(None)) \
+        .update({'sos_at': now}, synchronize_session=False)
+    db.session.commit()
+    db.session.refresh(trip)
+    # An SOS this press recorded is always alerted, even if the trip was ended a moment later.
+    return bool(flagged) or (trip.sos_at is not None and trip.is_open)
 
 
 @bp.route('/trips/<trip_code>/<action>', methods=['POST'])
@@ -91,26 +116,46 @@ def act(trip_code, action):
         # Conditional update, so two people acting at the same moment cannot both win.
         return Trip.query.filter_by(id=trip.id, status=expected).update(values) == 1
 
+    # The contact gets a location only when a live SOS exists; otherwise it is wiped with the trip.
+    # Decided inside the UPDATE itself, so an SOS raised at the same moment keeps its location.
+    def unless_sos(column):
+        return db.case((Trip.sos_at.is_(None), None), else_=column)
+    ended = {'ended_at': now, 'live_lat': unless_sos(Trip.live_lat), 'live_lng': unless_sos(Trip.live_lng),
+             'live_at': unless_sos(Trip.live_at)}
+
     if action == 'confirm' and is_rider:
-        if move('pending', {'status': 'active', 'confirmed_at': now}):
+        due = now + timedelta(minutes=(trip.expected_minutes or 0) + Trip.CHECK_IN_GRACE_MINUTES)
+        if move('pending', {'status': 'active', 'confirmed_at': now,
+                            'check_in_due_at': due if trip.expected_minutes else None}):
             done = 'Trip confirmed. Ride safe.'
     elif action == 'reject' and is_rider:
-        if move('pending', {'status': 'rejected', 'ended_at': now}):
+        if move('pending', {'status': 'rejected', **ended}):
             done = 'Trip rejected. It will not count as one of your rides.'
     elif action == 'cancel' and is_passenger:
-        if move('pending', {'status': 'cancelled', 'ended_at': now}):
+        if move('pending', {'status': 'cancelled', **ended}):
             done = 'Trip cancelled.'
     elif action == 'complete' and (is_passenger or is_rider):
-        if move('active', {'status': 'completed', 'ended_at': now}):
+        if move('active', {'status': 'completed', **ended}):
             done = 'Trip marked as completed.'
-    elif action == 'sos' and (is_passenger or is_rider) and trip.is_open:
-        if not trip.sos_at:
-            trip.sos_at = now
-        # Each press alerts the contact of whoever pressed it, so either person can raise or repeat it.
-        if _notify_emergency_contact(trip):
-            done = 'SOS recorded and your emergency contact was emailed. Call 999 now if you are in danger.'
+    elif action == 'extend' and is_passenger and trip.check_in_due_at and not trip.overdue_alert_at:
+        # Only the passenger can push the check-in back; it protects them, not the rider.
+        later = max(trip.check_in_due_at, now) + timedelta(minutes=Trip.CHECK_IN_GRACE_MINUTES)
+        if Trip.query.filter_by(id=trip.id, status='active', overdue_alert_at=None) \
+                .update({'check_in_due_at': later}) == 1:
+            done = f'Check-in moved back by {Trip.CHECK_IN_GRACE_MINUTES} minutes.'
+    elif action == 'sos' and (is_passenger or is_rider) and trip.is_open and _flag_sos(trip, now):
+        # Each press alerts the contact of whoever pressed it, up to a few emails per person per trip.
+        sent = TripAlert.query.filter_by(trip_id=trip.id, user_id=current_user.id).count()
+        if not current_user.alert_email:
+            done = 'SOS recorded, but you have no confirmed emergency contact to email.'
+        elif sent >= safety.SOS_EMAILS_PER_TRIP:
+            done = 'SOS recorded. Your emergency contact has already been emailed about this trip.'
+        elif safety.send_sos(trip, current_user):
+            db.session.add(TripAlert(trip_id=trip.id, user_id=current_user.id))
+            done = 'SOS recorded and your emergency contact was emailed.'
         else:
-            done = 'SOS recorded, but no emergency contact could be emailed. Call 999 now if you are in danger.'
+            done = 'SOS recorded, but the email to your emergency contact could not be sent.'
+        done += ' Call 999 now if you are in danger.'
     if not done:
         flash('That action is not available for this trip.', 'error')
     else:
@@ -119,21 +164,52 @@ def act(trip_code, action):
     return redirect(url_for('trips.detail', trip_code=trip.trip_code))
 
 
-def _notify_emergency_contact(trip):
-    user = current_user
-    if not user.emergency_email:
-        return False
-    rider = trip.rider
-    link = url_for('trips.shared', token=trip.share_token, _external=True)
-    return send_email(
-        user.emergency_email,
-        f'SafeRide SOS from {user.full_name}',
-        f'{user.full_name} pressed the SOS button during a SafeRide trip and listed you as their '
-        f'emergency contact.\n\nRider: {rider.user.full_name} ({rider.rider_code})\n'
-        f'Bike: {rider.bike_model}, plate {rider.plate}\nDestination: {trip.destination}\n'
-        f'Live trip page: {link}\nTheir phone: {user.phone}\n\n'
-        'Try to reach them now. If you cannot, call 999.\n',
-    )
+@bp.route('/trips/<trip_code>/location', methods=['POST'])
+@login_required
+@limiter.limit('720 per hour')
+def location(trip_code):
+    """A participant's phone posts its position here while they choose to share it."""
+    trip, is_passenger, is_rider = _trip_for_user(trip_code)
+    data = request.get_json(silent=True) or request.form
+    if not (is_passenger or is_rider):
+        abort(404)
+    if data.get('stop'):
+        values = {'live_lat': None, 'live_lng': None, 'live_at': None}
+    else:
+        lat, lng = parse_coordinate(data.get('lat'), 90), parse_coordinate(data.get('lng'), 180)
+        if lat is None or lng is None:
+            abort(400)
+        values = {'live_lat': lat, 'live_lng': lng, 'live_at': utcnow()}
+    saved = Trip.query.filter(Trip.id == trip.id, Trip.status.in_(('pending', 'active'))).update(values)
+    db.session.commit()
+    # 409 tells the page the trip is over, so it stops sending.
+    return ('', 204) if saved else ('', 409)
+
+
+@bp.route('/trips/<trip_code>/rate', methods=['POST'])
+@login_required
+@limiter.limit('30 per hour')
+def rate(trip_code):
+    trip, is_passenger, is_rider = _trip_for_user(trip_code)
+    ratee_id = trip.rider.user_id if is_passenger else trip.passenger_user_id if is_rider else None
+    try:
+        stars = int(request.form.get('stars', ''))
+    except ValueError:
+        stars = 0
+    if trip.status != 'completed' or not ratee_id:
+        flash('You can rate a trip once it is completed.', 'error')
+    elif not 1 <= stars <= 5:
+        flash('Choose between 1 and 5 stars.', 'error')
+    else:
+        db.session.add(Rating(trip_id=trip.id, rater_id=current_user.id, ratee_id=ratee_id, stars=stars,
+                              comment=request.form.get('comment', '').strip()[:300] or None))
+        try:
+            db.session.commit()
+            flash('Thanks, your rating was saved.', 'success')
+        except IntegrityError:
+            db.session.rollback()
+            flash('You have already rated this trip.', 'error')
+    return redirect(url_for('trips.detail', trip_code=trip.trip_code))
 
 
 @bp.route('/trips/<trip_code>/report', methods=['POST'])
@@ -164,6 +240,23 @@ def shared(token):
         abort(404)
     resp = render_template('trip_share.html', trip=trip)
     return resp, 200, {'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer'}
+
+
+@bp.route('/share/<token>/live')
+@limiter.limit('400 per hour')
+def shared_live(token):
+    """What the shared page polls: status and, while shared, the last position."""
+    trip = Trip.query.filter_by(share_token=token).first()
+    if not trip:
+        abort(404)
+    data = {'status': trip.status, 'sos': bool(trip.sos_at), 'overdue': trip.is_overdue, 'location': None}
+    if trip.has_live_location:
+        data['location'] = {'lat': trip.live_lat, 'lng': trip.live_lng,
+                            'age': int((utcnow() - trip.live_at).total_seconds())}
+    resp = jsonify(data)
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return resp
 
 
 @bp.route('/history')

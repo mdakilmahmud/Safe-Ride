@@ -7,8 +7,9 @@ from flask_login import current_user, login_required, login_user, logout_user
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.exc import IntegrityError
 
+from .. import safety
 from ..extensions import bcrypt, db, limiter
-from ..models import (PassengerProfile, RiderProfile, Trip, User, generate_passenger_code, generate_rider_code)
+from ..models import (PassengerProfile, Rating, RiderProfile, Trip, User, generate_passenger_code, generate_rider_code)
 from ..utils import (GENDERS, PLATE_AREAS, PLATE_CATEGORIES, PLATE_NUMBER_RE, is_strong_password, is_valid_phone,
                      normalize_email, parse_coordinate, utcnow)
 
@@ -211,6 +212,7 @@ def my_qr():
 
 @bp.route('/profile', methods=['GET', 'POST'])
 @login_required
+@limiter.limit('10 per hour', methods=['POST'])
 def profile():
     if request.method == 'POST':
         form = request.form
@@ -242,9 +244,17 @@ def profile():
         current_user.gender = gender
         current_user.emergency_name = emergency_name or None
         current_user.emergency_phone = emergency_phone or None
+        contact_changed = emergency_email != current_user.emergency_email
         current_user.emergency_email = emergency_email
+        message = 'Profile updated.'
+        if contact_changed:
+            current_user.emergency_token = current_user.emergency_confirmed_at = None
+            if emergency_email:
+                sent = safety.request_contact_confirmation(current_user)
+                message += (f' We emailed {emergency_email} a link; alerts start once they agree.' if sent else
+                            ' We could not email your emergency contact. Try "Send the link again" later.')
         db.session.commit()
-        flash('Profile updated.', 'success')
+        flash(message, 'success')
         return redirect(url_for('account.profile'))
 
     u = current_user
@@ -253,6 +263,42 @@ def profile():
         'emergency_name': u.emergency_name or '', 'emergency_phone': u.emergency_phone or '',
         'emergency_email': u.emergency_email or '',
     })
+
+
+@bp.route('/profile/emergency/resend', methods=['POST'])
+@login_required
+@limiter.limit('3 per hour')
+def emergency_resend():
+    if not current_user.emergency_email or current_user.emergency_confirmed_at:
+        flash('There is no emergency contact waiting to confirm.', 'error')
+    else:
+        sent = safety.request_contact_confirmation(current_user)
+        db.session.commit()
+        flash('Link sent again.' if sent else 'The email could not be sent. Try again later.',
+              'success' if sent else 'error')
+    return redirect(url_for('account.profile'))
+
+
+@bp.route('/emergency/<token>', methods=['GET', 'POST'])
+@limiter.limit('60 per hour')
+def emergency_confirm(token):
+    """Page the emergency contact opens from their email to agree or decline; no account needed."""
+    user = User.query.filter_by(emergency_token=token).first()
+    if not user or not user.emergency_email:
+        abort(404)
+    answer = None
+    if request.method == 'POST':
+        answer = 'accept' if request.form.get('answer') == 'accept' else 'decline'
+        values = {'emergency_confirmed_at': utcnow()} if answer == 'accept' else \
+            {'emergency_email': None, 'emergency_token': None, 'emergency_confirmed_at': None}
+        # Matched on the token, so an answer cannot land on a contact the owner switched to meanwhile.
+        answered = User.query.filter_by(id=user.id, emergency_token=token).update(values)
+        db.session.commit()
+        if not answered:
+            abort(404)
+    resp = render_template('emergency_confirm.html', person=user, answer=answer,
+                           confirmed=bool(user.emergency_confirmed_at))
+    return resp, 200, {'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer'}
 
 
 @bp.route('/profile/password', methods=['POST'])
@@ -308,6 +354,8 @@ def delete_account():
     user.password = bcrypt.generate_password_hash(secrets.token_hex(16)).decode('utf-8')
     user.photo_data = user.photo_updated_at = None
     user.emergency_name = user.emergency_phone = user.emergency_email = None
+    user.emergency_token = user.emergency_confirmed_at = None
+    Rating.query.filter_by(rater_id=user.id).update({'comment': None})
     user.account_status = 'deleted'
     db.session.commit()
 

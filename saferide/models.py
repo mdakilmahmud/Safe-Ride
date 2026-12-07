@@ -30,6 +30,9 @@ class User(UserMixin, db.Model):
     emergency_name = db.Column(db.String(100), nullable=True)
     emergency_phone = db.Column(db.String(20), nullable=True)
     emergency_email = db.Column(db.String(150), nullable=True)
+    # Alerts go out only after the contact opens the emailed link and agrees.
+    emergency_token = db.Column(db.String(40), unique=True, nullable=True)
+    emergency_confirmed_at = db.Column(db.DateTime, nullable=True)
     registered_at = db.Column(db.DateTime, default=utcnow)
 
     rider_profile = db.relationship('RiderProfile', backref='user', uselist=False)
@@ -75,6 +78,15 @@ class User(UserMixin, db.Model):
     @property
     def has_photo(self):
         return self.photo_updated_at is not None
+
+    @property
+    def alert_email(self):
+        """Where SOS and overdue alerts go, or None until the contact has agreed."""
+        return self.emergency_email if self.emergency_confirmed_at else None
+
+    @property
+    def reputation(self):
+        return Reputation.of(self.id)
 
 
 class RiderProfile(db.Model):
@@ -142,13 +154,75 @@ class Trip(db.Model):
     confirmed_at = db.Column(db.DateTime, nullable=True)
     ended_at = db.Column(db.DateTime, nullable=True)
     sos_at = db.Column(db.DateTime, nullable=True)
+    # Check-in: if the trip is still active at check_in_due_at, the passenger's contact is alerted once.
+    expected_minutes = db.Column(db.Integer, nullable=True)
+    check_in_due_at = db.Column(db.DateTime, nullable=True)
+    overdue_alert_at = db.Column(db.DateTime, nullable=True)
+    # Last position a participant chose to share; wiped when the trip ends without an SOS.
+    live_lat = db.Column(db.Float, nullable=True)
+    live_lng = db.Column(db.Float, nullable=True)
+    live_at = db.Column(db.DateTime, nullable=True)
 
     passenger = db.relationship('User', foreign_keys=[passenger_user_id])
     incidents = db.relationship('IncidentReport', backref='trip', lazy=True)
 
+    DURATIONS = (10, 20, 30, 45, 60, 90, 120)
+    CHECK_IN_GRACE_MINUTES = 15
+
     @property
     def is_open(self):
         return self.status in ('pending', 'active')
+
+    @property
+    def is_overdue(self):
+        return self.status == 'active' and self.check_in_due_at is not None and utcnow() > self.check_in_due_at
+
+    @property
+    def has_live_location(self):
+        return self.live_at is not None and (self.is_open or self.sos_at is not None)
+
+
+class TripAlert(db.Model):
+    """One SOS email sent for a trip, kept so each person's alerts per trip can be capped."""
+    id = db.Column(db.Integer, primary_key=True)
+    trip_id = db.Column(db.Integer, db.ForeignKey('trip.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class Rating(db.Model):
+    __table_args__ = (db.UniqueConstraint('trip_id', 'rater_id', name='uq_rating_trip_rater'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    trip_id = db.Column(db.Integer, db.ForeignKey('trip.id'), nullable=False)
+    rater_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    ratee_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    stars = db.Column(db.Integer, nullable=False)
+    comment = db.Column(db.String(300), nullable=True)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+    rater = db.relationship('User', foreign_keys=[rater_id])
+
+
+class Reputation:
+    """Ratings a person has received, summed up for display."""
+    MIN_RATINGS = 3
+    # A score starts from a neutral 3.5 stars worth five ratings, so one early rating cannot swing it.
+    PRIOR_STARS, PRIOR_WEIGHT = 3.5, 5
+
+    def __init__(self, count, total):
+        self.count = count
+        self.average = round(total / count, 1) if count else None
+        self.score = None
+        if count >= self.MIN_RATINGS:
+            blended = (total + self.PRIOR_STARS * self.PRIOR_WEIGHT) / (count + self.PRIOR_WEIGHT)
+            self.score = round(blended * 20)
+
+    @classmethod
+    def of(cls, user_id):
+        count, total = db.session.query(db.func.count(Rating.id), db.func.sum(Rating.stars)) \
+            .filter(Rating.ratee_id == user_id).one()
+        return cls(count, total or 0)
 
 
 class IncidentReport(db.Model):
