@@ -16,10 +16,10 @@ function initPlacePicker(opts) {
         status.className = isError ? 'field-error' : 'hint';
     }
 
-    function place(lat, lng) {
+    function place(lat, lng, instant) {
         if (marker) map.removeLayer(marker);
         marker = L.marker([lat, lng]).addTo(map);
-        map.setView([lat, lng], 16);
+        map.setView([lat, lng], 16, instant ? { animate: false } : undefined);
     }
 
     // The coordinates are saved at once, so the form still works if the address lookup fails.
@@ -83,6 +83,7 @@ function initPlacePicker(opts) {
         if (e.key === 'Enter') { e.preventDefault(); search(); }
     });
 
-    if (opts.initial) place(opts.initial[0], opts.initial[1]);
+    // No zoom animation here: a route redrawn on page load must not be overridden when it ends.
+    if (opts.initial) place(opts.initial[0], opts.initial[1], true);
     return map;
 }
