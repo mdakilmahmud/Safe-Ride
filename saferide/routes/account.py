@@ -289,11 +289,13 @@ def emergency_confirm(token):
     answer = None
     if request.method == 'POST':
         answer = 'accept' if request.form.get('answer') == 'accept' else 'decline'
-        if answer == 'accept':
-            user.emergency_confirmed_at = utcnow()
-        else:
-            user.emergency_email = user.emergency_token = user.emergency_confirmed_at = None
+        values = {'emergency_confirmed_at': utcnow()} if answer == 'accept' else \
+            {'emergency_email': None, 'emergency_token': None, 'emergency_confirmed_at': None}
+        # Matched on the token, so an answer cannot land on a contact the owner switched to meanwhile.
+        answered = User.query.filter_by(id=user.id, emergency_token=token).update(values)
         db.session.commit()
+        if not answered:
+            abort(404)
     resp = render_template('emergency_confirm.html', person=user, answer=answer,
                            confirmed=bool(user.emergency_confirmed_at))
     return resp, 200, {'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer'}
