@@ -61,6 +61,9 @@ def create_app(config=None):
         GMAIL_ADDRESS=os.environ.get('GMAIL_ADDRESS'),
         GMAIL_APP_PASSWORD=os.environ.get('GMAIL_APP_PASSWORD'),
         MAIL_BACKEND=os.environ.get('MAIL_BACKEND', 'auto'),
+        # Rough fare guide shown when logging a trip: base + per km. Not a tariff; set to local rates.
+        FARE_BASE_BDT=float(os.environ.get('FARE_BASE_BDT') or 30),
+        FARE_PER_KM_BDT=float(os.environ.get('FARE_PER_KM_BDT') or 15),
         AUTO_MIGRATE=True,
         OVERDUE_CHECK_SECONDS=60,
         # Hosts the app answers for; links in emails are built from the request host.
@@ -130,7 +133,8 @@ CSP = (
     "script-src 'self' 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data: blob: https://*.tile.openstreetmap.org; "
-    "connect-src 'self' https://nominatim.openstreetmap.org; "
+    "connect-src 'self' https://nominatim.openstreetmap.org https://router.project-osrm.org; "
+    "manifest-src 'self'; worker-src 'self'; "
     "media-src 'self' blob:; "
     "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 )

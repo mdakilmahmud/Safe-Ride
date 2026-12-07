@@ -7,6 +7,9 @@
     <title>{% block title %}Safety layer for motorcycle rides{% endblock %} · SafeRide</title>
     <meta name="description" content="SafeRide adds a digital safety layer to informal motorcycle rides in Bangladesh."/>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}"/>
+    <link rel="manifest" href="/manifest.webmanifest"/>
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}"/>
+    <meta name="theme-color" content="#0c5a44"/>
     <script>
         // Set the theme before the page paints, so there is no flash.
         (function () {
@@ -94,6 +97,9 @@
             btn.textContent = hidden ? 'Hide' : 'Show';
         });
     });
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+    }
     document.getElementById('navToggle').addEventListener('click', function () {
         var open = document.getElementById('siteNav').classList.toggle('open');
         this.setAttribute('aria-expanded', open);

@@ -800,3 +800,59 @@ def test_prefer_female_rider_warns_before_logging(app):
         User.query.filter_by(email='rider@example.com').one().gender = 'Female'
         db.session.commit()
     assert passenger.post('/trip', data=data).status_code == 302
+
+
+# ── Reach: installable app, route and fare guide, PDF record ──
+
+def test_app_is_installable(client):
+    manifest = client.get('/manifest.webmanifest')
+    assert manifest.mimetype == 'application/manifest+json'
+    data = manifest.get_json()
+    assert data['display'] == 'standalone' and data['start_url'] == '/dashboard'
+    for icon in data['icons']:
+        assert client.get(icon['src']).mimetype == 'image/png'
+    worker = client.get('/sw.js')
+    assert worker.status_code == 200 and 'javascript' in worker.mimetype
+    assert "'/offline'" in worker.get_data(as_text=True)
+    offline = client.get('/offline').get_data(as_text=True)
+    assert 'You are offline' in offline and 'csrf_token' not in offline
+    assert 'rel="manifest"' in client.get('/').get_data(as_text=True)
+
+
+def test_trip_keeps_destination_point_and_route_distance(app):
+    rider, passenger, code = make_trip(app)
+    passenger.post(f'/trips/{code}/cancel')
+    with app.app_context():
+        rider_code = RiderProfile.query.one().rider_code
+    data = {'rider_code': rider_code, 'destination': 'Dhanmondi', 'fare': '150',
+            'dest_lat': '23.7461', 'dest_lng': '90.3742', 'route_km': '11.76'}
+    second = passenger.post('/trip', data=data).headers['Location'].rsplit('/', 1)[-1]
+    with app.app_context():
+        trip = Trip.query.filter_by(trip_code=second).one()
+        assert (trip.dest_lat, trip.dest_lng, trip.route_km) == (23.7461, 90.3742, 11.76)
+    assert 'About 11.8 km' in passenger.get(f'/trips/{second}').get_data(as_text=True)
+    # A form sent back with an error keeps the route, so resubmitting does not lose it.
+    retry = passenger.post('/trip', data={**data, 'fare': ''}).get_data(as_text=True)
+    assert 'id="route_km" value="11.76"' in retry and 'id="dest_lat" value="23.7461"' in retry
+    # Nonsense from the browser is dropped rather than stored.
+    passenger.post(f'/trips/{second}/cancel')
+    third = passenger.post('/trip', data={**data, 'dest_lat': '999', 'route_km': '-4'}).headers['Location'].rsplit('/', 1)[-1]
+    with app.app_context():
+        trip = Trip.query.filter_by(trip_code=third).one()
+        assert trip.dest_lat is None and trip.dest_lng is None and trip.route_km is None
+
+
+def test_pdf_record_is_for_participants_only(app):
+    rider, passenger, code = make_trip(app)
+    with app.app_context():
+        Trip.query.one().destination = 'ধানমন্ডি ২৭'
+        db.session.commit()
+    passenger.post(f'/trips/{code}/report', data={'category': 'Fare dispute', 'description': 'Asked for double the fare.'})
+    for client in (rider, passenger):
+        record = client.get(f'/trips/{code}/record.pdf')
+        assert record.mimetype == 'application/pdf' and record.data.startswith(b'%PDF')
+        assert f'saferide-{code}.pdf' in record.headers['Content-Disposition']
+    stranger = new_client(app)
+    signup(stranger, 'x@example.com', '01911111111')
+    assert stranger.get(f'/trips/{code}/record.pdf').status_code == 404
+    assert new_client(app).get(f'/trips/{code}/record.pdf').status_code == 302

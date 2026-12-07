@@ -1,16 +1,24 @@
 from datetime import timedelta
 
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+import io
+
+from flask import (Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request,
+                   send_file, url_for)
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 
-from .. import safety
+from .. import pdf, safety
 from ..extensions import db, limiter
 from ..models import (IncidentReport, Rating, RiderProfile, Trip, TripAlert, generate_share_token,
                       generate_trip_code)
 from ..utils import parse_coordinate, parse_fare, utcnow
 
 bp = Blueprint('trips', __name__)
+
+
+def _trip_form_extras():
+    return {'durations': Trip.DURATIONS, 'fare_base': current_app.config['FARE_BASE_BDT'],
+            'fare_per_km': current_app.config['FARE_PER_KM_BDT']}
 
 
 def _trip_for_user(trip_code):
@@ -57,11 +65,18 @@ def log_trip():
         elif expected_minutes not in Trip.DURATIONS:
             error = 'Please choose how long the trip should take.'
         if error:
-            return render_template('trip.html', error=error, form=form, durations=Trip.DURATIONS), 400
+            return render_template('trip.html', error=error, form=form, **_trip_form_extras()), 400
         if current_user.prefers_female_rider and rider.user.gender != 'Female' and form.get('accept_rider') != rider.rider_code:
             # SafeRide does not assign riders, so the preference can only warn before the trip is logged.
-            return render_template('trip.html', form=form, durations=Trip.DURATIONS, confirm_rider=rider.rider_code)
+            return render_template('trip.html', form=form, **_trip_form_extras(), confirm_rider=rider.rider_code)
 
+        dest_lat = parse_coordinate(form.get('dest_lat'), 90)
+        dest_lng = parse_coordinate(form.get('dest_lng'), 180)
+        if dest_lat is None or dest_lng is None:
+            dest_lat = dest_lng = None
+        route_km = parse_coordinate(form.get('route_km'), 2000) if dest_lat is not None else None
+        if route_km is not None and route_km <= 0:
+            route_km = None
         trip = Trip(
             trip_code=generate_trip_code(),
             share_token=generate_share_token(),
@@ -73,6 +88,9 @@ def log_trip():
             origin_lat=parse_coordinate(form.get('origin_lat'), 90),
             origin_lng=parse_coordinate(form.get('origin_lng'), 180),
             destination=destination,
+            dest_lat=dest_lat,
+            dest_lng=dest_lng,
+            route_km=route_km,
             fare=fare,
             expected_minutes=expected_minutes,
             status='pending',
@@ -82,7 +100,7 @@ def log_trip():
         flash('Trip logged. Ask the rider to confirm it from their dashboard.', 'success')
         return redirect(url_for('trips.detail', trip_code=trip.trip_code))
     return render_template('trip.html', form={'rider_code': request.args.get('rider_code', '')},
-                           durations=Trip.DURATIONS)
+                           **_trip_form_extras())
 
 
 @bp.route('/trips/<trip_code>')
@@ -105,6 +123,23 @@ def _flag_sos(trip, now):
     db.session.refresh(trip)
     # An SOS this press recorded is always alerted, even if the trip was ended a moment later.
     return bool(flagged) or (trip.sos_at is not None and trip.is_open)
+
+
+@bp.route('/trips/<trip_code>/record.pdf')
+@login_required
+@limiter.limit('30 per hour')
+def record_pdf(trip_code):
+    trip, is_passenger, is_rider = _trip_for_user(trip_code)
+    # A participant's record carries only the reports they filed themselves; staff see them all.
+    reports = IncidentReport.query.filter_by(trip_id=trip.id)
+    if not current_user.is_staff:
+        reports = reports.filter_by(reporter_id=current_user.id)
+    data = pdf.trip_record(trip, utcnow(),
+                           reports=reports.order_by(IncidentReport.created_at).all())
+    resp = send_file(io.BytesIO(data), mimetype='application/pdf', as_attachment=True,
+                     download_name=f'saferide-{trip.trip_code}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
 
 
 @bp.route('/trips/<trip_code>/<action>', methods=['POST'])
