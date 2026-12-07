@@ -691,6 +691,12 @@ def test_document_photos_are_optional_and_private(app):
     assert passenger.get(f'/rider-documents/{rid}/bike').status_code == 200
     assert passenger.get(f'/rider-documents/{rid}/nid').status_code == 404
     assert passenger.get(f'/rider-documents/{rid}/licence').status_code == 404
+    # Someone who only drove this person as a passenger has no reason to see their bike.
+    assert become_rider(passenger, plate='65-4321', nid='9876543210').status_code == 302
+    _upload_doc(passenger, 'bike')
+    with app.app_context():
+        other_id = RiderProfile.query.filter(RiderProfile.id != rid).one().id
+    assert rider.get(f'/rider-documents/{other_id}/bike').status_code == 404
     # Support staff review trips, so they see the bike like a passenger does, but not identity documents.
     assert helper.get(f'/rider-documents/{rid}/bike').status_code == 404
     admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'support'})

@@ -241,7 +241,8 @@ def rider_document(rider_id, kind):
         abort(404)
     # Identity documents: the rider and moderators only. The bike photo is also for their passengers.
     allowed = rider.user_id == current_user.id or current_user.is_moderator or (
-        kind == 'bike' and _may_see_photo(rider.user))
+        kind == 'bike' and (current_user.is_staff or Trip.query.filter_by(
+            rider_id=rider.id, passenger_user_id=current_user.id).first() is not None))
     doc = RiderDocument.query.filter_by(rider_id=rider.id, kind=kind).first() if allowed else None
     if not doc:
         abort(404)
