@@ -5,7 +5,7 @@ import json
 
 from PIL import Image
 
-from saferide import mailer
+from saferide import mailer, safety
 from saferide.extensions import db
 from saferide.models import Rating, RiderProfile, Trip, User
 from saferide.utils import utcnow
@@ -335,8 +335,11 @@ def test_overdue_trip_alerts_passenger_and_contact_once(app):
     app.config['OVERDUE_CHECK_SECONDS'] = 0
     passenger.get('/')
     assert mailer.outbox == []  # not overdue yet
+    with app.app_context():
+        due = Trip.query.one().check_in_due_at
     assert passenger.post(f'/trips/{code}/extend').status_code == 302
     with app.app_context():
+        assert Trip.query.one().check_in_due_at == due + timedelta(minutes=15)  # added to the deadline
         Trip.query.update({'check_in_due_at': utcnow() - timedelta(minutes=1)})
         db.session.commit()
     passenger.get('/')
@@ -345,6 +348,47 @@ def test_overdue_trip_alerts_passenger_and_contact_once(app):
     assert 'longer than planned' in passenger.get(f'/trips/{code}').get_data(as_text=True)
     token_page = new_client(app).get('/share/' + share_token(app) + '/live').get_json()
     assert token_page['overdue'] is True
+
+
+def test_overdue_alert_is_retried_when_no_email_goes_out_and_links_use_trusted_host(app, monkeypatch):
+    rider, passenger, code = make_trip(app)
+    add_contact(app, passenger)
+    rider.post(f'/trips/{code}/confirm')
+    with app.app_context():
+        Trip.query.update({'check_in_due_at': utcnow() - timedelta(minutes=1)})
+        db.session.commit()
+    app.config['TRUSTED_HOSTS'] = ['saferide.example']
+    runner = app.test_cli_runner()
+    monkeypatch.setattr(safety, 'send_email', lambda *a: False)
+    assert '0 overdue' in runner.invoke(args=['check-overdue']).output
+    monkeypatch.undo()
+    mailer.outbox.clear()
+    assert '1 overdue' in runner.invoke(args=['check-overdue']).output  # no request, so no Host to trust
+    assert len(mailer.outbox) == 2
+    assert all('https://saferide.example/' in m['body'] for m in mailer.outbox)
+    assert '0 overdue' in runner.invoke(args=['check-overdue']).output
+
+
+def test_sos_location_survives_the_trip_ending(app):
+    rider, passenger, code = make_trip(app)
+    rider.post(f'/trips/{code}/confirm')
+    passenger.post(f'/trips/{code}/location', json={'lat': 23.78, 'lng': 90.4})
+    passenger.post(f'/trips/{code}/sos')
+    rider.post(f'/trips/{code}/complete')
+    with app.app_context():
+        trip = Trip.query.one()
+        assert trip.status == 'completed' and trip.live_lat == 23.78
+    assert passenger.post(f'/trips/{code}/sos').status_code == 302  # closed trip: nothing new is flagged
+
+
+def test_contact_answer_is_refused_once_the_owner_switched_contact(app):
+    rider, passenger, code = make_trip(app)
+    link = add_contact(app, passenger, agree=False)
+    passenger.post('/profile', data={'first_name': 'Pia', 'last_name': 'User', 'gender': 'Female',
+                                     'emergency_name': 'Dad', 'emergency_email': 'dad@example.com'})
+    assert new_client(app).post(link, data={'answer': 'accept'}).status_code == 404
+    with app.app_context():
+        assert User.query.filter_by(email='pax@example.com').one().alert_email is None
 
 
 def share_token(app):
