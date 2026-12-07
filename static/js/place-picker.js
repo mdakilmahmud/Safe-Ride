@@ -56,32 +56,32 @@ function initPlacePicker(opts) {
         3: 'Finding your location took too long. Try again, or tap the map instead.'
     };
 
-    function locate(quiet) {
-        if (!navigator.geolocation) return say('This browser cannot share its location. Tap the map instead.', true);
-        if (!quiet) say('Finding your location…');
+    function locate() {
+        if (!navigator.geolocation) {
+            return say('This browser cannot share its location. Tap the map instead.', true);
+        }
+        var asked = lookups;
+        say('Finding your location…');
         navigator.geolocation.getCurrentPosition(
             function (pos) {
+                // A place chosen while waiting wins over the device location.
+                if (asked !== lookups) return;
                 pick(pos.coords.latitude, pos.coords.longitude);
                 say('Location found. Tap the map if the pin is not in the right spot.');
             },
-            function (err) { if (!quiet) say(LOCATION_ERRORS[err.code] || LOCATION_ERRORS[2], true); },
+            function (err) {
+                if (asked === lookups) say(LOCATION_ERRORS[err.code] || LOCATION_ERRORS[2], true);
+            },
             { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
         );
     }
 
     map.on('click', function (e) { pick(e.latlng.lat, e.latlng.lng); say(''); });
     document.getElementById(opts.searchButtonId).addEventListener('click', search);
-    document.getElementById(opts.locateButtonId).addEventListener('click', function () { locate(false); });
+    document.getElementById(opts.locateButtonId).addEventListener('click', function () { locate(); });
     searchInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); search(); }
     });
 
-    if (opts.initial) {
-        place(opts.initial[0], opts.initial[1]);
-    } else if (opts.autoLocate && navigator.permissions) {
-        // Only when the visitor already allowed location here, so nobody gets a surprise prompt.
-        navigator.permissions.query({ name: 'geolocation' })
-            .then(function (p) { if (p.state === 'granted') locate(true); })
-            .catch(function () {});
-    }
+    if (opts.initial) place(opts.initial[0], opts.initial[1]);
 }

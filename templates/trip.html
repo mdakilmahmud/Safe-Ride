@@ -72,7 +72,7 @@
 // ── Map for "From" pickup location ──
 initPlacePicker({
     mapId: 'map', searchInputId: 'search_input', searchButtonId: 'search_btn', locateButtonId: 'locate_btn',
-    statusId: 'map_status', autoLocate: true,
+    statusId: 'map_status',
     initial: {{ ([form.get('origin_lat') | float, form.get('origin_lng') | float] if form.get('origin_lat') and form.get('origin_lng') else none) | tojson }},
     onPick: function (lat, lng, label) {
         document.getElementById('origin_lat').value = lat;
