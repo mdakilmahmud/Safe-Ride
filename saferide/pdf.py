@@ -92,7 +92,8 @@ def trip_record(trip, generated_at, reports=()):
     pdf.set_font('body', size=9)
     pdf.set_text_color(*MUTED)
     pdf.multi_cell(0, 5, (
-        'This record is generated from what the passenger entered and the rider confirmed on SafeRide. '
+        'This record is generated from what the passenger entered on SafeRide'
+        + (' and the rider confirmed. ' if trip.confirmed_at else '. The rider has not confirmed this trip. ') +
         'Times are Bangladesh time. SafeRide does not verify the route, the fare paid or what happened '
         'during the trip. In an emergency call 999.'
     ), align='L', new_x='LMARGIN', new_y='NEXT')
