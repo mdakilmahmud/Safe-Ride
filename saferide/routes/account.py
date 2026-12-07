@@ -223,7 +223,9 @@ def upload_rider_document():
     elif file and file.filename:
         data = _as_jpeg(file, 1600)
         if data is None:
-            flash('That file is not a valid image. Please upload a PNG, JPG or WEBP image.', 'error')
+            flash(f'{label} photo not saved: that file is not a valid image. Please upload a PNG, JPG or WEBP image.', 'error')
+            # No #documents anchor, so the error at the top of the page is in view.
+            return redirect(url_for('account.dashboard'))
         else:
             RiderDocument.query.filter_by(rider_id=rider.id, kind=kind).delete()
             db.session.add(RiderDocument(rider_id=rider.id, kind=kind, data=data))
