@@ -153,7 +153,7 @@ tailwindcss -c tailwind.config.js -i static/css/tailwind.src.css -o static/css/t
 | `DATABASE_URL` | PostgreSQL connection string. Without it data is lost on every redeploy |
 | `BREVO_API_KEY` + `MAIL_FROM`, or `RESEND_API_KEY` + `MAIL_FROM`, or `GMAIL_ADDRESS` + `GMAIL_APP_PASSWORD` | Email delivery for OTP, password reset and SOS. Brevo works with a single verified sender address; Resend needs a verified domain to reach anyone but the account owner; Gmail SMTP is blocked on Render's free plan |
 | `ADMIN_EMAILS` | The admin's email (comma-separated if more than one). Only these accounts have full access and can grant staff roles |
-| `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere |
+| `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere. Required for overdue-trip alerts, whose links use the first host listed |
 | `PROXY_COUNT` | Reverse proxies in front of the app (1 on Render) |
 | `RATELIMIT_STORAGE_URI` | Optional Redis URL; needed if you run more than one worker |
 

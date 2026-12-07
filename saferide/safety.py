@@ -1,7 +1,7 @@
 """Emails to emergency contacts: the confirmation request, SOS and overdue-trip alerts."""
 import time
 
-from flask import current_app, url_for
+from flask import current_app, request, url_for
 
 from .extensions import db
 from .mailer import send_email
@@ -11,11 +11,26 @@ from .utils import utcnow
 SOS_EMAILS_PER_TRIP = 3
 
 
+def site_origin():
+    """The site's own address from configuration, or None when it is only known from the request."""
+    hosts = [h for h in current_app.config['TRUSTED_HOSTS'] or [] if not h.startswith('.')]
+    return f'https://{hosts[0]}' if hosts else None
+
+
+def _link(endpoint, **values):
+    """Absolute URL for an email. Prefers the configured host, so it works outside a request
+    and cannot be steered by the Host header of whichever request triggered the email."""
+    origin = site_origin()
+    if not origin:
+        return url_for(endpoint, _external=True, **values)
+    return origin + current_app.url_map.bind('').build(endpoint, values)
+
+
 def request_contact_confirmation(user):
     """Give the user's emergency contact a fresh link to agree with, and email it."""
     user.emergency_confirmed_at = None
     user.emergency_token = generate_share_token()
-    link = url_for('account.emergency_confirm', token=user.emergency_token, _external=True)
+    link = _link('account.emergency_confirm', token=user.emergency_token)
     return send_email(
         user.emergency_email,
         f'{user.full_name} added you as their SafeRide emergency contact',
@@ -33,7 +48,7 @@ def _trip_summary(trip):
         f'Rider: {rider.user.full_name} ({rider.rider_code})',
         f'Bike: {rider.bike_model}, plate {rider.plate}',
         f'Destination: {trip.destination}',
-        f"Live trip page: {url_for('trips.shared', token=trip.share_token, _external=True)}",
+        f"Live trip page: {_link('trips.shared', token=trip.share_token)}",
     ]
     if trip.live_at:
         lines.append('Last shared location: https://www.openstreetmap.org/?mlat=%.5f&mlon=%.5f#map=17/%.5f/%.5f'
@@ -70,7 +85,7 @@ def send_overdue_alerts():
             passenger.email,
             'Is your SafeRide trip finished?',
             f'Your trip to {trip.destination} has run longer than the {trip.expected_minutes} minutes you expected.\n\n'
-            f"If you have arrived, end the trip here:\n{url_for('trips.detail', trip_code=trip.trip_code, _external=True)}\n\n"
+            f"If you have arrived, end the trip here:\n{_link('trips.detail', trip_code=trip.trip_code)}\n\n"
             'If you are in danger, call 999.\n',
         )
         if passenger.alert_email:
@@ -91,7 +106,13 @@ def register(app):
 
     @app.before_request
     def check_overdue_trips():
-        from flask import request
+        # Any visitor's request can trigger these emails, so outside development the links must come
+        # from TRUSTED_HOSTS, never from that visitor's Host header.
+        if not (site_origin() or app.debug or app.testing):
+            if state['last'] is None:
+                app.logger.error('TRUSTED_HOSTS is not set, so overdue-trip alerts are disabled.')
+                state['last'] = 0
+            return
         now, last = time.monotonic(), state['last']
         if request.endpoint == 'static' or (
                 last is not None and now - last < current_app.config['OVERDUE_CHECK_SECONDS']):
@@ -106,4 +127,6 @@ def register(app):
     @app.cli.command('check-overdue')
     def check_overdue():
         """Send alerts for trips past their check-in time."""
+        if not site_origin():
+            raise SystemExit('Set TRUSTED_HOSTS first; the alert emails need the site address for their links.')
         print(f'{send_overdue_alerts()} overdue trip(s) handled')
