@@ -94,6 +94,15 @@ def detail(trip_code):
                            my_rating=my_rating, ratings=ratings if current_user.is_staff else [])
 
 
+def _flag_sos(trip, now):
+    """Record the SOS before the slow email, and only while the trip is still open."""
+    Trip.query.filter(Trip.id == trip.id, Trip.status.in_(('pending', 'active')), Trip.sos_at.is_(None)) \
+        .update({'sos_at': now}, synchronize_session=False)
+    db.session.commit()
+    db.session.refresh(trip)
+    return trip.sos_at is not None and trip.is_open
+
+
 @bp.route('/trips/<trip_code>/<action>', methods=['POST'])
 @login_required
 @limiter.limit('60 per hour')
@@ -107,9 +116,11 @@ def act(trip_code, action):
         return Trip.query.filter_by(id=trip.id, status=expected).update(values) == 1
 
     # The contact gets a location only when a live SOS exists; otherwise it is wiped with the trip.
-    ended = {'ended_at': now}
-    if not trip.sos_at:
-        ended.update(live_lat=None, live_lng=None, live_at=None)
+    # Decided inside the UPDATE itself, so an SOS raised at the same moment keeps its location.
+    def unless_sos(column):
+        return db.case((Trip.sos_at.is_(None), None), else_=column)
+    ended = {'ended_at': now, 'live_lat': unless_sos(Trip.live_lat), 'live_lng': unless_sos(Trip.live_lng),
+             'live_at': unless_sos(Trip.live_at)}
 
     if action == 'confirm' and is_rider:
         due = now + timedelta(minutes=(trip.expected_minutes or 0) + Trip.CHECK_IN_GRACE_MINUTES)
@@ -131,9 +142,7 @@ def act(trip_code, action):
         if Trip.query.filter_by(id=trip.id, status='active', overdue_alert_at=None) \
                 .update({'check_in_due_at': later}) == 1:
             done = f'Check-in moved back by {Trip.CHECK_IN_GRACE_MINUTES} minutes.'
-    elif action == 'sos' and (is_passenger or is_rider) and trip.is_open:
-        if not trip.sos_at:
-            trip.sos_at = now
+    elif action == 'sos' and (is_passenger or is_rider) and trip.is_open and _flag_sos(trip, now):
         # Each press alerts the contact of whoever pressed it, up to a few emails per person per trip.
         sent = TripAlert.query.filter_by(trip_id=trip.id, user_id=current_user.id).count()
         if not current_user.alert_email:
