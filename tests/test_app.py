@@ -789,7 +789,9 @@ def test_prefer_female_rider_warns_before_logging(app):
     assert warned.status_code == 200 and 'not registered as female' in warned.get_data(as_text=True)
     with app.app_context():
         assert Trip.query.count() == 1
-    assert passenger.post('/trip', data={**data, 'accept_rider': '1'}).status_code == 302
+    # Agreeing to one rider does not carry over to a different rider code.
+    assert passenger.post('/trip', data={**data, 'accept_rider': 'SR-000000'}).status_code == 200
+    assert passenger.post('/trip', data={**data, 'accept_rider': rider_code}).status_code == 302
     # No warning when the rider is registered as female.
     with app.app_context():
         trip = Trip.query.order_by(Trip.id.desc()).first()
