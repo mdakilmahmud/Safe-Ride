@@ -138,7 +138,7 @@ def act(trip_code, action):
             done = 'Trip marked as completed.'
     elif action == 'extend' and is_passenger and trip.check_in_due_at and not trip.overdue_alert_at:
         # Only the passenger can push the check-in back; it protects them, not the rider.
-        later = now + timedelta(minutes=Trip.CHECK_IN_GRACE_MINUTES)
+        later = max(trip.check_in_due_at, now) + timedelta(minutes=Trip.CHECK_IN_GRACE_MINUTES)
         if Trip.query.filter_by(id=trip.id, status='active', overdue_alert_at=None) \
                 .update({'check_in_due_at': later}) == 1:
             done = f'Check-in moved back by {Trip.CHECK_IN_GRACE_MINUTES} minutes.'
