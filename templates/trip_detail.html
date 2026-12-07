@@ -213,11 +213,28 @@
 
     function say(text, isError) { status.textContent = text; status.className = isError ? 'field-error' : 'hint'; }
 
-    function post(body) {
+    var csrf = {{ csrf_token() | tojson }};
+
+    function send(body) {
         return fetch(URL, {
             method: 'POST', credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': {{ csrf_token() | tojson }} },
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
             body: JSON.stringify(body)
+        });
+    }
+
+    // The form token on this page expires after an hour; a long trip fetches a fresh one and retries.
+    function post(body) {
+        return send(body).then(function (r) {
+            if (r.status !== 400) return r;
+            return fetch(location.href, { credentials: 'same-origin' })
+                .then(function (page) { return page.text(); })
+                .then(function (html) {
+                    var field = new DOMParser().parseFromString(html, 'text/html').querySelector('input[name=csrf_token]');
+                    if (!field) return r;
+                    csrf = field.value;
+                    return send(body);
+                });
         });
     }
 
