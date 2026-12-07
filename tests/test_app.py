@@ -7,7 +7,7 @@ from PIL import Image
 
 from saferide import mailer, safety
 from saferide.extensions import db
-from saferide.models import Rating, RiderProfile, Trip, User
+from saferide.models import Appeal, Rating, RiderDocument, RiderProfile, Trip, User
 from saferide.utils import utcnow
 from tests.conftest import PASSWORD, become_rider, last_code, login, logout, new_client, signup
 
@@ -657,3 +657,122 @@ def test_logged_in_pages_render(app):
             assert c.get(path).status_code == 200, path
     assert passenger.get('/register-rider').status_code == 200
     assert rider.get('/register-passenger').status_code == 200
+
+
+# ── Rider trust: optional document photos, appeals, rider preference ──
+
+def _upload_doc(client, kind, payload=None):
+    return client.post('/rider-documents', data={'kind': kind, 'photo': (payload or _png(), 'doc.png')},
+                       content_type='multipart/form-data', follow_redirects=True)
+
+
+def test_document_photos_are_optional_and_private(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    rider = new_client(app)
+    login(rider, 'rider@example.com')
+    rid = ids['rider']
+    # A rider with no photos at all can still be verified.
+    assert admin.post(f'/admin/riders/{rid}/verify').status_code == 302
+    with app.app_context():
+        assert db.session.get(RiderProfile, rid).status == 'verified'
+
+    assert 'not a valid image' in _upload_doc(rider, 'nid', io.BytesIO(b'<script>')).get_data(as_text=True)
+    assert rider.post('/rider-documents', data={'kind': 'passport', 'photo': (_png(), 'a.png')},
+                      content_type='multipart/form-data').status_code == 404
+    for kind in ('licence', 'nid', 'bike'):
+        assert 'photo saved' in _upload_doc(rider, kind).get_data(as_text=True)
+    _upload_doc(rider, 'nid')  # uploading again replaces, never duplicates
+    with app.app_context():
+        assert RiderDocument.query.count() == 3
+
+    assert rider.get(f'/rider-documents/{rid}/nid').mimetype == 'image/jpeg'
+    assert admin.get(f'/rider-documents/{rid}/nid').status_code == 200
+    # The passenger on this rider's trip sees the bike, never the identity documents.
+    assert passenger.get(f'/rider-documents/{rid}/bike').status_code == 200
+    assert passenger.get(f'/rider-documents/{rid}/nid').status_code == 404
+    assert passenger.get(f'/rider-documents/{rid}/licence').status_code == 404
+    # Support staff review trips, so they see the bike like a passenger does, but not identity documents.
+    assert helper.get(f'/rider-documents/{rid}/bike').status_code == 404
+    admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'support'})
+    assert helper.get(f'/rider-documents/{rid}/bike').status_code == 200
+    for kind in ('licence', 'nid'):
+        assert helper.get(f'/rider-documents/{rid}/{kind}').status_code == 404
+    assert new_client(app).get(f'/rider-documents/{rid}/bike').status_code == 302
+
+    rider.post('/rider-documents', data={'kind': 'nid', 'remove': '1'})
+    assert rider.get(f'/rider-documents/{rid}/nid').status_code == 404
+
+
+def test_deleting_an_account_removes_document_photos(app):
+    rider, passenger, code = make_trip(app)
+    _upload_doc(rider, 'licence')
+    passenger.post(f'/trips/{code}/cancel')
+    assert rider.post('/profile/delete', data={'password': PASSWORD}).status_code == 302
+    with app.app_context():
+        assert RiderDocument.query.count() == 0
+
+
+def test_rider_appeal_flow(app):
+    admin, helper, passenger, code, ids = _staff_setup(app)
+    rider = new_client(app)
+    login(rider, 'rider@example.com')
+    rid = ids['rider']
+    reason = 'My licence was renewed last week, please check again.'
+    # Only rejected or suspended riders can appeal.
+    assert rider.post('/rider-appeal', data={'message': reason}).status_code == 404
+    admin.post(f'/admin/riders/{rid}/reject')
+    assert 'explain' in rider.post('/rider-appeal', data={'message': 'pls'}, follow_redirects=True).get_data(as_text=True)
+    rider.post('/rider-appeal', data={'message': reason})
+    rider.post('/rider-appeal', data={'message': reason + ' Again.'})  # one open appeal at a time
+    with app.app_context():
+        appeal = Appeal.query.one()
+    assert reason in admin.get('/admin').get_data(as_text=True)
+
+    # Support staff can read appeals but not decide them.
+    admin.post(f"/admin/users/{ids['helper']}/staff-role", data={'staff_role': 'support'})
+    assert helper.post(f'/admin/appeals/{appeal.id}/accept').status_code == 404
+
+    admin.post(f'/admin/appeals/{appeal.id}/decline', data={'reply': 'Number does not match.'})
+    page = rider.get('/dashboard').get_data(as_text=True)
+    assert 'Number does not match.' in page and 'name="message"' not in page
+    with app.app_context():
+        assert db.session.get(RiderProfile, rid).status == 'rejected'
+    # No new appeal during the wait after a decline.
+    rider.post('/rider-appeal', data={'message': reason})
+    with app.app_context():
+        assert Appeal.query.count() == 1
+        Appeal.query.one().decided_at = utcnow() - Appeal.WAIT_AFTER_DECLINE
+        db.session.commit()
+    rider.post('/rider-appeal', data={'message': reason})
+    with app.app_context():
+        second = Appeal.query.filter_by(status='open').one().id
+    admin.post(f'/admin/appeals/{second}/accept')
+    # Accepting puts the rider back in review; it does not verify them.
+    with app.app_context():
+        assert db.session.get(RiderProfile, rid).status == 'pending'
+    assert admin.post(f'/admin/appeals/{second}/decline', follow_redirects=True).status_code == 200
+    with app.app_context():
+        assert db.session.get(Appeal, second).status == 'accepted'
+
+
+def test_prefer_female_rider_warns_before_logging(app):
+    rider, passenger, code = make_trip(app)
+    passenger.post(f'/trips/{code}/cancel')
+    passenger.post('/profile', data={'first_name': 'Pia', 'last_name': 'User', 'gender': 'Female',
+                                     'prefers_female_rider': '1'})
+    with app.app_context():
+        assert User.query.filter_by(email='pax@example.com').one().prefers_female_rider
+        rider_code = RiderProfile.query.one().rider_code
+    data = {'rider_code': rider_code, 'destination': 'Banani', 'fare': '90'}
+    warned = passenger.post('/trip', data=data)
+    assert warned.status_code == 200 and 'not registered as female' in warned.get_data(as_text=True)
+    with app.app_context():
+        assert Trip.query.count() == 1
+    assert passenger.post('/trip', data={**data, 'accept_rider': '1'}).status_code == 302
+    # No warning when the rider is registered as female.
+    with app.app_context():
+        trip = Trip.query.order_by(Trip.id.desc()).first()
+        trip.status = 'cancelled'
+        User.query.filter_by(email='rider@example.com').one().gender = 'Female'
+        db.session.commit()
+    assert passenger.post('/trip', data=data).status_code == 302

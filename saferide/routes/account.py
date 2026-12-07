@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .. import safety
 from ..extensions import bcrypt, db, limiter
-from ..models import (PassengerProfile, Rating, RiderProfile, Trip, User, generate_passenger_code, generate_rider_code)
+from ..models import (Appeal, PassengerProfile, Rating, RiderDocument, RiderProfile, Trip, User, generate_passenger_code, generate_rider_code)
 from ..utils import (GENDERS, PLATE_AREAS, PLATE_CATEGORIES, PLATE_NUMBER_RE, is_strong_password, is_valid_phone,
                      normalize_email, parse_coordinate, utcnow)
 
@@ -145,10 +145,25 @@ def dashboard():
         awaiting = Trip.query.filter_by(rider_id=rider.id, status='pending').order_by(Trip.timestamp.desc()).all()
     open_trips = (Trip.query.filter(Trip.passenger_user_id == current_user.id, Trip.status.in_(('pending', 'active')))
                   .order_by(Trip.timestamp.desc()).all())
-    return render_template('dashboard.html', user=current_user, awaiting=awaiting, open_trips=open_trips)
+    return render_template('dashboard.html', user=current_user, awaiting=awaiting, open_trips=open_trips,
+                           document_kinds=RiderDocument.KINDS, now=utcnow())
 
 
-# ── Profile photo, stored in the database so it survives redeploys ──
+# ── Photos, stored in the database so they survive redeploys ──
+
+def _as_jpeg(file, max_side):
+    """Re-encode an upload as a JPEG no larger than max_side, or None if it is not an image.
+    Decoding and re-encoding proves the upload is a real image and strips metadata."""
+    try:
+        image = Image.open(file.stream)
+        image = ImageOps.exif_transpose(image).convert('RGB')
+        image.thumbnail((max_side, max_side))
+        out = io.BytesIO()
+        image.save(out, format='JPEG', quality=85)
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        return None
+    return out.getvalue()
+
 
 @bp.route('/upload-photo', methods=['POST'])
 @login_required
@@ -157,17 +172,11 @@ def upload_photo():
     file = request.files.get('photo')
     if not file or not file.filename:
         return redirect(url_for('account.dashboard'))
-    try:
-        # Decoding and re-encoding proves the upload is a real image and strips metadata.
-        image = Image.open(file.stream)
-        image = ImageOps.exif_transpose(image).convert('RGB')
-        image.thumbnail((400, 400))
-        out = io.BytesIO()
-        image.save(out, format='JPEG', quality=85)
-    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+    data = _as_jpeg(file, 400)
+    if data is None:
         flash('That file is not a valid image. Please upload a PNG, JPG, GIF, or WEBP image.', 'error')
         return redirect(url_for('account.dashboard'))
-    current_user.photo_data = out.getvalue()
+    current_user.photo_data = data
     current_user.photo_updated_at = utcnow()
     db.session.commit()
     return redirect(url_for('account.dashboard'))
@@ -194,6 +203,73 @@ def photo(user_id):
     if not user or not user.photo_data or not _may_see_photo(user):
         abort(404)
     return send_file(io.BytesIO(user.photo_data), mimetype='image/jpeg', max_age=300)
+
+
+@bp.route('/rider-documents', methods=['POST'])
+@login_required
+@limiter.limit('20 per hour')
+def upload_rider_document():
+    """Optional photos of the licence, NID and bike. Uploading a kind again replaces it."""
+    rider = current_user.rider_profile
+    kind = request.form.get('kind', '')
+    file = request.files.get('photo')
+    if not rider or kind not in RiderDocument.KINDS:
+        abort(404)
+    label = RiderDocument.KINDS[kind]
+    if request.form.get('remove'):
+        RiderDocument.query.filter_by(rider_id=rider.id, kind=kind).delete()
+        db.session.commit()
+        flash(f'{label} photo removed.', 'success')
+    elif file and file.filename:
+        data = _as_jpeg(file, 1600)
+        if data is None:
+            flash('That file is not a valid image. Please upload a PNG, JPG or WEBP image.', 'error')
+        else:
+            RiderDocument.query.filter_by(rider_id=rider.id, kind=kind).delete()
+            db.session.add(RiderDocument(rider_id=rider.id, kind=kind, data=data))
+            db.session.commit()
+            flash(f'{label} photo saved.', 'success')
+    return redirect(url_for('account.dashboard') + '#documents')
+
+
+@bp.route('/rider-documents/<int:rider_id>/<kind>')
+@login_required
+@limiter.exempt
+def rider_document(rider_id, kind):
+    rider = db.session.get(RiderProfile, rider_id)
+    if not rider or kind not in RiderDocument.KINDS:
+        abort(404)
+    # Identity documents: the rider and moderators only. The bike photo is also for their passengers.
+    allowed = rider.user_id == current_user.id or current_user.is_moderator or (
+        kind == 'bike' and _may_see_photo(rider.user))
+    doc = RiderDocument.query.filter_by(rider_id=rider.id, kind=kind).first() if allowed else None
+    if not doc:
+        abort(404)
+    resp = send_file(io.BytesIO(doc.data), mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+@bp.route('/rider-appeal', methods=['POST'])
+@login_required
+@limiter.limit('5 per day')
+def rider_appeal():
+    rider = current_user.rider_profile
+    if not rider or rider.status not in ('rejected', 'suspended'):
+        abort(404)
+    message = request.form.get('message', '').strip()[:1000]
+    latest = rider.latest_appeal
+    if latest and latest.status == 'open':
+        flash('Your appeal is already waiting for a moderator.', 'error')
+    elif latest and latest.status == 'declined' and utcnow() - latest.decided_at < Appeal.WAIT_AFTER_DECLINE:
+        flash(f'Your last appeal was declined. You can appeal again {Appeal.WAIT_AFTER_DECLINE.days} days after that decision.', 'error')
+    elif len(message) < 20:
+        flash('Please explain in a sentence or two why the decision should be looked at again.', 'error')
+    else:
+        db.session.add(Appeal(rider_id=rider.id, message=message))
+        db.session.commit()
+        flash('Appeal sent. A moderator will look at it.', 'success')
+    return redirect(url_for('account.dashboard'))
 
 
 @bp.route('/qr/me.png')
@@ -242,6 +318,7 @@ def profile():
         current_user.first_name = first_name
         current_user.last_name = last_name
         current_user.gender = gender
+        current_user.prefers_female_rider = bool(form.get('prefers_female_rider'))
         current_user.emergency_name = emergency_name or None
         current_user.emergency_phone = emergency_phone or None
         contact_changed = emergency_email != current_user.emergency_email
@@ -260,6 +337,7 @@ def profile():
     u = current_user
     return render_template('profile.html', form={
         'first_name': u.first_name, 'last_name': u.last_name, 'gender': u.gender or '',
+        'prefers_female_rider': '1' if u.prefers_female_rider else '',
         'emergency_name': u.emergency_name or '', 'emergency_phone': u.emergency_phone or '',
         'emergency_email': u.emergency_email or '',
     })
@@ -347,6 +425,8 @@ def delete_account():
         rider.status = 'suspended'
         rider.plate_area = rider.plate_category = rider.plate_number = None
         rider.license_number = rider.nid_number = None
+        RiderDocument.query.filter_by(rider_id=rider.id).delete()
+        Appeal.query.filter_by(rider_id=rider.id).update({'message': '', 'reply': None})
     user.email = f'deleted-{user.id}@deleted.invalid'
     user.phone = f'deleted-{user.id}'
     user.first_name, user.last_name = 'Deleted', 'user'

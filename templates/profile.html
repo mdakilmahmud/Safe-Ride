@@ -27,6 +27,12 @@
             <p class="hint">Email ({{ current_user.email }}) and phone ({{ current_user.phone }}) cannot be changed here because they are verified.</p>
         </div>
 
+        <label class="flex items-center gap-2" style="font-size: 15px;">
+            <input type="checkbox" name="prefers_female_rider" value="1" {% if form.get('prefers_female_rider') %}checked{% endif %}/>
+            Warn me before I log a trip with a rider who is not registered as female
+        </label>
+        <p class="hint">SafeRide does not choose riders for you, so this is a warning you can overrule each time.</p>
+
         <hr class="rule" style="margin: 20px 0;"/>
         <h2 class="card-title" style="margin-bottom: 4px;">Emergency contact</h2>
         <p class="muted mb-4" style="font-size: 15px;">If you press SOS during a trip, or a trip runs much longer than planned, we email this person the rider, bike, plate and a live trip link. They must agree first.</p>
