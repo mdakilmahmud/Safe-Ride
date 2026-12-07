@@ -31,8 +31,10 @@ function initRouteEstimate(opts) {
 
     function drawRoute(from, to, request) {
         // Taps on the pin or the line must not reach the map, where they would move the pickup point.
+        // Leaflet only stops a tap at a layer that listens for it, hence the empty click handlers.
+        var swallow = function () {};
         L.circleMarker(to, { radius: 9, color: '#fff', weight: 3, fillColor: '#b42318', fillOpacity: 1,
-                             bubblingMouseEvents: false }).bindTooltip('Destination').addTo(layer);
+                             bubblingMouseEvents: false }).bindTooltip('Destination').on('click', swallow).addTo(layer);
         return fetch(OSRM + from[1] + ',' + from[0] + ';' + to[1] + ',' + to[0] + '?overview=full&geometries=geojson')
             .then(function (r) { return r.json(); })
             .then(function (data) {
@@ -41,8 +43,10 @@ function initRouteEstimate(opts) {
                 if (!data.routes || !data.routes.length) throw new Error('no route');
                 var route = data.routes[0];
                 var km = route.distance / 1000;
-                var line = L.geoJSON(route.geometry, { style: { color: '#0c5a44', weight: 5, opacity: .8 }, bubblingMouseEvents: false }).addTo(layer);
-                map.fitBounds(line.getBounds(), { padding: [30, 30] });
+                var line = L.geoJSON(route.geometry, { style: { color: '#0c5a44', weight: 5, opacity: .8 }, bubblingMouseEvents: false })
+                    .on('click', swallow).addTo(layer);
+                map.invalidateSize();
+                map.fitBounds(line.getBounds(), { padding: [30, 30], animate: false });
                 field('route_km').value = km.toFixed(2);
                 say('About ' + km.toFixed(1) + ' km, around ' + Math.max(1, Math.round(route.duration / 60)) +
                     ' minutes by road. Rough fare guide: ' + fareGuide(km) + '. Agree the fare with the rider.');
