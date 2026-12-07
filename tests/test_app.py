@@ -1,11 +1,14 @@
 import io
+import re
+from datetime import timedelta
 import json
 
 from PIL import Image
 
 from saferide import mailer
 from saferide.extensions import db
-from saferide.models import RiderProfile, Trip, User
+from saferide.models import Rating, RiderProfile, Trip, User
+from saferide.utils import utcnow
 from tests.conftest import PASSWORD, become_rider, last_code, login, logout, new_client, signup
 
 
@@ -267,16 +270,135 @@ def test_share_link_is_read_only_and_hides_phone(app):
     assert anon.get('/share/wrong-token').status_code == 404
 
 
-def test_sos_emails_emergency_contact(app):
+def add_contact(app, client, agree=True):
+    """Give the passenger an emergency contact, who agrees through the emailed link unless told not to."""
+    client.post('/profile', data={'first_name': 'Pia', 'last_name': 'User', 'gender': 'Female',
+                                  'emergency_name': 'Mum', 'emergency_email': 'mum@example.com'})
+    link = re.search(r'/emergency/[\w-]+', mailer.outbox[-1]['body']).group(0)
+    if agree:
+        assert 'Thank you' in new_client(app).post(link, data={'answer': 'accept'}).get_data(as_text=True)
+    return link
+
+
+def test_sos_emails_confirmed_contact_at_most_three_times(app):
     rider, passenger, code = make_trip(app)
-    passenger.post('/profile', data={'first_name': 'Pia', 'last_name': 'User', 'gender': 'Female',
-                                     'emergency_name': 'Mum', 'emergency_email': 'mum@example.com'})
+    add_contact(app, passenger)
     rider.post(f'/trips/{code}/confirm')
-    assert passenger.post(f'/trips/{code}/sos').status_code == 302
+    passenger.post(f'/trips/{code}/location', json={'lat': 23.78, 'lng': 90.4})
+    mailer.outbox.clear()
+    for _ in range(5):
+        assert passenger.post(f'/trips/{code}/sos').status_code == 302
+    assert len(mailer.outbox) == 3
     mail = mailer.outbox[-1]
     assert mail['to'] == 'mum@example.com' and '12-3456' in mail['body'] and '/share/' in mail['body']
+    assert 'mlat=23.78000' in mail['body']
     with app.app_context():
         assert Trip.query.one().sos_at
+
+
+def test_contact_gets_no_alerts_until_they_agree_and_can_decline(app):
+    rider, passenger, code = make_trip(app)
+    link = add_contact(app, passenger, agree=False)
+    assert mailer.outbox[-1]['to'] == 'mum@example.com'
+    anon = new_client(app)
+    assert 'Pia User' in anon.get(link).get_data(as_text=True)  # opening the link alone agrees to nothing
+    rider.post(f'/trips/{code}/confirm')
+    mailer.outbox.clear()
+    passenger.post(f'/trips/{code}/sos')
+    assert mailer.outbox == []
+    anon.post(link, data={'answer': 'decline'})
+    with app.app_context():
+        user = User.query.filter_by(email='pax@example.com').one()
+        assert user.emergency_email is None and user.emergency_token is None
+    assert anon.get(link).status_code == 404
+
+
+def test_changing_the_contact_email_needs_a_new_agreement(app):
+    rider, passenger, code = make_trip(app)
+    add_contact(app, passenger)
+    passenger.post('/profile', data={'first_name': 'Pia', 'last_name': 'User', 'gender': 'Female',
+                                     'emergency_name': 'Dad', 'emergency_email': 'dad@example.com'})
+    assert mailer.outbox[-1]['to'] == 'dad@example.com'
+    with app.app_context():
+        assert User.query.filter_by(email='pax@example.com').one().alert_email is None
+
+
+def test_overdue_trip_alerts_passenger_and_contact_once(app):
+    rider, passenger, code = make_trip(app)
+    add_contact(app, passenger)
+    rider.post(f'/trips/{code}/confirm')
+    with app.app_context():
+        trip = Trip.query.one()
+        assert trip.expected_minutes == 30
+        assert trip.check_in_due_at - trip.confirmed_at == timedelta(minutes=45)
+    mailer.outbox.clear()
+    app.config['OVERDUE_CHECK_SECONDS'] = 0
+    passenger.get('/')
+    assert mailer.outbox == []  # not overdue yet
+    assert passenger.post(f'/trips/{code}/extend').status_code == 302
+    with app.app_context():
+        Trip.query.update({'check_in_due_at': utcnow() - timedelta(minutes=1)})
+        db.session.commit()
+    passenger.get('/')
+    passenger.get('/')
+    assert sorted(m['to'] for m in mailer.outbox) == ['mum@example.com', 'pax@example.com']
+    assert 'longer than planned' in passenger.get(f'/trips/{code}').get_data(as_text=True)
+    token_page = new_client(app).get('/share/' + share_token(app) + '/live').get_json()
+    assert token_page['overdue'] is True
+
+
+def share_token(app):
+    with app.app_context():
+        return Trip.query.one().share_token
+
+
+def test_live_location_shows_on_share_link_and_is_wiped_when_trip_ends(app):
+    rider, passenger, code = make_trip(app)
+    rider.post(f'/trips/{code}/confirm')
+    live = '/share/' + share_token(app) + '/live'
+    anon = new_client(app)
+    assert anon.get(live).get_json()['location'] is None
+    outsider = new_client(app)
+    signup(outsider, 'other@example.com', '01911111111')
+    assert outsider.post(f'/trips/{code}/location', json={'lat': 1, 'lng': 1}).status_code == 404
+    assert passenger.post(f'/trips/{code}/location', json={'lat': 'x', 'lng': 90}).status_code == 400
+    assert passenger.post(f'/trips/{code}/location', json={'lat': 23.78, 'lng': 90.4}).status_code == 204
+    data = anon.get(live).get_json()
+    assert data['status'] == 'active' and data['location']['lat'] == 23.78
+    assert passenger.post(f'/trips/{code}/location', json={'stop': 1}).status_code == 204
+    assert anon.get(live).get_json()['location'] is None
+    passenger.post(f'/trips/{code}/location', json={'lat': 23.78, 'lng': 90.4})
+    passenger.post(f'/trips/{code}/complete')
+    assert anon.get(live).get_json()['location'] is None
+    assert passenger.post(f'/trips/{code}/location', json={'lat': 23.78, 'lng': 90.4}).status_code == 409
+    with app.app_context():
+        assert Trip.query.one().live_lat is None
+
+
+def test_ratings_only_after_completion_once_each_and_feed_the_trust_score(app):
+    rider, passenger, code = make_trip(app)
+    rider.post(f'/trips/{code}/confirm')
+    passenger.post(f'/trips/{code}/rate', data={'stars': '5'})
+    with app.app_context():
+        assert Rating.query.count() == 0
+    passenger.post(f'/trips/{code}/complete')
+    passenger.post(f'/trips/{code}/rate', data={'stars': '9'})
+    passenger.post(f'/trips/{code}/rate', data={'stars': '4', 'comment': 'Careful rider'})
+    passenger.post(f'/trips/{code}/rate', data={'stars': '1'})
+    rider.post(f'/trips/{code}/rate', data={'stars': '5'})
+    with app.app_context():
+        rider_user = User.query.filter_by(email='rider@example.com').one()
+        rep = rider_user.reputation
+        assert (rep.count, rep.average, rep.score) == (1, 4.0, None)
+        assert User.query.filter_by(email='pax@example.com').one().reputation.average == 5.0
+        trip = Trip.query.one()
+        db.session.add_all([Rating(trip_id=trip.id, rater_id=1000 + i, ratee_id=rider_user.id, stars=5)
+                            for i in range(2)])
+        db.session.commit()
+        assert rider_user.reputation.score == 79
+    page = passenger.get(f'/trips/{code}').get_data(as_text=True)
+    assert 'You gave 4 out of 5' in page and 'trust score 79/100' in page
+    assert 'Careful rider' not in page
 
 
 def test_incident_report_reaches_admin(app):

@@ -29,7 +29,14 @@
 
         <hr class="rule" style="margin: 20px 0;"/>
         <h2 class="card-title" style="margin-bottom: 4px;">Emergency contact</h2>
-        <p class="muted mb-4" style="font-size: 15px;">If you press SOS during a trip, we email this person the rider, bike, plate and a live trip link.</p>
+        <p class="muted mb-4" style="font-size: 15px;">If you press SOS during a trip, or a trip runs much longer than planned, we email this person the rider, bike, plate and a live trip link. They must agree first.</p>
+        {% if current_user.emergency_email %}
+        <p class="notice mb-4" style="font-size: 15px;">
+            {% if current_user.emergency_confirmed_at %}<strong>{{ current_user.emergency_email }}</strong> agreed to receive your alerts.
+            {% else %}<strong>{{ current_user.emergency_email }}</strong> has not agreed yet, so no alerts are sent. Ask them to open the link we emailed.
+            <button type="submit" form="resendContact" class="link" style="background: none; border: 0; padding: 0; cursor: pointer;">Send the link again</button>{% endif %}
+        </p>
+        {% endif %}
         <div class="field">
             <label class="label" for="emergency_name">Contact name</label>
             <input type="text" name="emergency_name" id="emergency_name" value="{{ form.get('emergency_name', '') }}" placeholder="Contact name" maxlength="100" class="input"/>
@@ -45,6 +52,10 @@
             </div>
         </div>
         <button type="submit" class="btn btn-primary">Save changes</button>
+    </form>
+
+    <form action="/profile/emergency/resend" method="POST" id="resendContact">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
     </form>
 
     <form action="/profile/password" method="POST" class="card mb-6">

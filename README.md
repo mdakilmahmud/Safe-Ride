@@ -37,7 +37,11 @@ Riders register once with their bike details and receive a **unique Rider Code a
 | 🧍 Passenger Registration | Interactive map-based address picker (Leaflet + OpenStreetMap) |
 | 📋 Trip Logging | Trip is tied to the passenger's account and must be confirmed by the rider |
 | 🔗 Trip Sharing | Read-only link for family, with rider, bike, plate and live status |
-| 🚨 SOS | Flags the trip for admins and emails the passenger's emergency contact |
+| 🚨 SOS | Flags the trip for admins and emails the emergency contact of whoever pressed it (at most 3 emails per person per trip) |
+| ✅ Emergency contact consent | The contact gets one email with a link and receives alerts only after agreeing; they can stop them at any time |
+| 📍 Live location | A participant can share their position on the trip's share link until the trip ends |
+| ⏱️ Check-in | The passenger picks an expected duration; 15 minutes past it the passenger and their contact are emailed |
+| ⭐ Ratings | Rider and passenger rate each other after a completed trip; a trust score appears after 3 ratings |
 | 📝 Incident Reports | Either party can report a trip; admins review and resolve |
 | 📷 QR Scanner | Live camera-based QR scan to auto-fill rider code before a trip |
 | 👤 Dashboard & Profile | Edit profile, emergency contact, password, photo; delete account |

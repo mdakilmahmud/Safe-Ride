@@ -1,0 +1,109 @@
+"""Emails to emergency contacts: the confirmation request, SOS and overdue-trip alerts."""
+import time
+
+from flask import current_app, url_for
+
+from .extensions import db
+from .mailer import send_email
+from .models import Trip, generate_share_token
+from .utils import utcnow
+
+SOS_EMAILS_PER_TRIP = 3
+
+
+def request_contact_confirmation(user):
+    """Give the user's emergency contact a fresh link to agree with, and email it."""
+    user.emergency_confirmed_at = None
+    user.emergency_token = generate_share_token()
+    link = url_for('account.emergency_confirm', token=user.emergency_token, _external=True)
+    return send_email(
+        user.emergency_email,
+        f'{user.full_name} added you as their SafeRide emergency contact',
+        f'{user.full_name} uses SafeRide to record motorcycle trips in Bangladesh and asked for you to be '
+        'emailed if they press SOS or a trip runs much longer than planned.\n\n'
+        f'To agree, open this link:\n{link}\n\n'
+        'If you do not know this person, ignore this email or open the link and decline. '
+        'You will not be emailed again unless you agree.\n',
+    )
+
+
+def _trip_summary(trip):
+    rider = trip.rider
+    lines = [
+        f'Rider: {rider.user.full_name} ({rider.rider_code})',
+        f'Bike: {rider.bike_model}, plate {rider.plate}',
+        f'Destination: {trip.destination}',
+        f"Live trip page: {url_for('trips.shared', token=trip.share_token, _external=True)}",
+    ]
+    if trip.live_at:
+        lines.append('Last shared location: https://www.openstreetmap.org/?mlat=%.5f&mlon=%.5f#map=17/%.5f/%.5f'
+                     % (trip.live_lat, trip.live_lng, trip.live_lat, trip.live_lng))
+    return '\n'.join(lines)
+
+
+def send_sos(trip, user):
+    return send_email(
+        user.alert_email,
+        f'SafeRide SOS from {user.full_name}',
+        f'{user.full_name} pressed the SOS button during a SafeRide trip and listed you as their '
+        f'emergency contact.\n\n{_trip_summary(trip)}\nTheir phone: {user.phone}\n\n'
+        'Try to reach them now. If you cannot, call 999.\n',
+    )
+
+
+def send_overdue_alerts():
+    """Alert once for every active trip that has run past its check-in time. Returns how many were handled."""
+    now = utcnow()
+    due = Trip.query.filter(Trip.status == 'active', Trip.check_in_due_at < now,
+                            Trip.overdue_alert_at.is_(None)).limit(20).all()
+    handled = 0
+    for trip in due:
+        # Claim the trip first, so two workers checking at the same moment send one alert, not two.
+        claimed = Trip.query.filter_by(id=trip.id, status='active', overdue_alert_at=None) \
+            .update({'overdue_alert_at': now})
+        db.session.commit()
+        passenger = trip.passenger
+        if not claimed or not passenger:
+            continue
+        handled += 1
+        send_email(
+            passenger.email,
+            'Is your SafeRide trip finished?',
+            f'Your trip to {trip.destination} has run longer than the {trip.expected_minutes} minutes you expected.\n\n'
+            f"If you have arrived, end the trip here:\n{url_for('trips.detail', trip_code=trip.trip_code, _external=True)}\n\n"
+            'If you are in danger, call 999.\n',
+        )
+        if passenger.alert_email:
+            send_email(
+                passenger.alert_email,
+                f"{passenger.full_name}'s SafeRide trip is overdue",
+                f'{passenger.full_name} expected this trip to take about {trip.expected_minutes} minutes. '
+                'It has not been marked as finished, and they listed you as their emergency contact.\n\n'
+                f'{_trip_summary(trip)}\nTheir phone: {passenger.phone}\n\n'
+                'They may simply have forgotten to end the trip. Try to reach them; if you cannot, call 999.\n',
+            )
+    return handled
+
+
+def register(app):
+    """Check for overdue trips while serving requests; there is no background worker."""
+    state = {'last': None}
+
+    @app.before_request
+    def check_overdue_trips():
+        from flask import request
+        now, last = time.monotonic(), state['last']
+        if request.endpoint == 'static' or (
+                last is not None and now - last < current_app.config['OVERDUE_CHECK_SECONDS']):
+            return
+        state['last'] = now
+        try:
+            send_overdue_alerts()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception('Overdue trip check failed')
+
+    @app.cli.command('check-overdue')
+    def check_overdue():
+        """Send alerts for trips past their check-in time."""
+        print(f'{send_overdue_alerts()} overdue trip(s) handled')

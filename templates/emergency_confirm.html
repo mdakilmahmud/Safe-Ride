@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Emergency contact{% endblock %}
+{% block content %}
+<div class="wrap-narrow auth">
+    <h1 class="page-title">Emergency contact</h1>
+    <div class="card">
+        {% if answer == 'decline' %}
+        <p>You declined. SafeRide will not email you about {{ person.first_name }}'s trips.</p>
+        {% elif confirmed %}
+        <p><strong>Thank you.</strong> You are now {{ person.full_name }}'s emergency contact on SafeRide.</p>
+        <p class="muted mt-3" style="font-size: 15px;">We email you only if they press SOS during a trip, or a trip runs much longer than they planned. Each email has the rider, bike, plate and a link to follow the trip.</p>
+        <form method="POST" class="mt-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <button type="submit" name="answer" value="decline" class="btn btn-ghost btn-sm">Stop these emails</button>
+        </form>
+        {% else %}
+        <p><strong>{{ person.full_name }}</strong> asked for you to be their emergency contact on SafeRide, a trip record for motorcycle rides in Bangladesh.</p>
+        <p class="muted mt-3" style="font-size: 15px;">If you agree, we email you only if they press SOS during a trip, or a trip runs much longer than they planned.</p>
+        <form method="POST" class="flex gap-2 flex-wrap mt-5">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+            <button type="submit" name="answer" value="accept" class="btn btn-primary">Yes, I agree</button>
+            <button type="submit" name="answer" value="decline" class="btn btn-ghost">No, do not email me</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
