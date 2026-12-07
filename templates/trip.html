@@ -6,8 +6,9 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}"/>
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/jsQR.js') }}"></script>
+<script src="{{ url_for('static', filename='js/place-picker.js') }}"></script>
 
-<div class="wrap-narrow auth">
+<div class="wrap-narrow auth" style="max-width: 720px;">
     <h1 class="page-title">Log a Trip</h1>
     <p class="muted mb-6">Logging as <strong style="color: var(--ink);">{{ current_user.full_name }}</strong> ({{ current_user.phone }}). The rider must confirm the trip before it counts.</p>
 
@@ -28,9 +29,13 @@
             <label class="label" for="search_input">From (Pickup Location)</label>
             <div class="flex gap-2 mb-2">
                 <input type="text" id="search_input" placeholder="Search pickup location..." class="input flex-1"/>
-                <button type="button" onclick="searchOrigin()" class="btn btn-ghost">Search</button>
+                <button type="button" id="search_btn" class="btn btn-ghost">Search</button>
             </div>
-            <div id="map" class="w-full h-48"></div>
+            <div class="flex items-center gap-3 flex-wrap mb-2">
+                <button type="button" id="locate_btn" class="btn btn-ghost btn-sm">{{ icon('pin') }} Use my location</button>
+                <p class="hint" id="map_status" role="status" style="margin: 0;"></p>
+            </div>
+            <div id="map" class="map"></div>
             <input type="text" name="origin" id="origin" value="{{ form.get('origin', '') }}" readonly aria-label="Selected pickup point" placeholder="Search or tap the map to set the pickup point"
                 class="input mt-2" style="font-size: 14px; background: var(--sunken);"/>
             <input type="hidden" name="origin_lat" id="origin_lat" value="{{ form.get('origin_lat', '') }}"/>
@@ -65,51 +70,15 @@
 
 <script>
 // ── Map for "From" pickup location ──
-const map = L.map('map').setView([23.8103, 90.4125], 13);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© OpenStreetMap contributors'
-}).addTo(map);
-
-let marker = null;
-
-function placeMarker(lat, lng) {
-    if (marker) map.removeLayer(marker);
-    marker = L.marker([lat, lng]).addTo(map);
-    map.setView([lat, lng], 16);
-}
-
-function setOrigin(lat, lng, label) {
-    document.getElementById('origin_lat').value = lat;
-    document.getElementById('origin_lng').value = lng;
-    document.getElementById('origin').value = label;
-}
-
-map.on('click', function(e) {
-    const { lat, lng } = e.latlng;
-    placeMarker(lat, lng);
-    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
-        .then(r => r.json())
-        .then(data => setOrigin(lat, lng, data.display_name));
-});
-
-function searchOrigin() {
-    const query = document.getElementById('search_input').value;
-    if (!query) return;
-    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`)
-        .then(r => r.json())
-        .then(data => {
-            if (data.length > 0) {
-                const { lat, lon, display_name } = data[0];
-                placeMarker(parseFloat(lat), parseFloat(lon));
-                setOrigin(parseFloat(lat), parseFloat(lon), display_name);
-            } else {
-                alert('Location not found. Try a different search.');
-            }
-        });
-}
-
-document.getElementById('search_input').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { e.preventDefault(); searchOrigin(); }
+initPlacePicker({
+    mapId: 'map', searchInputId: 'search_input', searchButtonId: 'search_btn', locateButtonId: 'locate_btn',
+    statusId: 'map_status', autoLocate: true,
+    initial: {{ ([form.get('origin_lat') | float, form.get('origin_lng') | float] if form.get('origin_lat') and form.get('origin_lng') else none) | tojson }},
+    onPick: function (lat, lng, label) {
+        document.getElementById('origin_lat').value = lat;
+        document.getElementById('origin_lng').value = lng;
+        document.getElementById('origin').value = label;
+    }
 });
 
 // ── Fare validation ──

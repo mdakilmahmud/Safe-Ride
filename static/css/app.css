@@ -252,6 +252,7 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 600; marg
 .shadow, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl { box-shadow: none !important; }
 
 /* ── Leaflet, kept below the sticky top bar ── */
+.map { width: 100%; height: clamp(320px, 52vh, 480px); }
 .leaflet-container { border-radius: 6px; border: 1px solid var(--line); font-family: inherit; z-index: 1; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
