@@ -74,6 +74,10 @@
             </div>
             {% if rider.status == 'pending' %}
             <p class="muted mb-4" style="font-size: 15px;">A moderator will check your licence and NID. You can take trips meanwhile, but passengers see you as not yet verified.</p>
+            {% set accepted = rider.latest_appeal %}
+            {% if accepted and accepted.status == 'accepted' and accepted.reply %}
+            <p class="notice notice-info mb-4">Your appeal was accepted. Moderator's note: {{ accepted.reply }}</p>
+            {% endif %}
             {% elif rider.status in ['rejected', 'suspended'] %}
             <p class="notice notice-danger mb-4">Your rider profile is {{ rider.status }}, so passengers cannot log trips with you.</p>
             {% set appeal = rider.latest_appeal %}

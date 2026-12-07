@@ -752,7 +752,8 @@ def test_rider_appeal_flow(app):
     rider.post('/rider-appeal', data={'message': reason})
     with app.app_context():
         second = Appeal.query.filter_by(status='open').one().id
-    admin.post(f'/admin/appeals/{second}/accept')
+    admin.post(f'/admin/appeals/{second}/accept', data={'reply': 'Thanks, checking the new licence.'})
+    assert 'Thanks, checking the new licence.' in rider.get('/dashboard').get_data(as_text=True)
     # Accepting puts the rider back in review; it does not verify them.
     with app.app_context():
         assert db.session.get(RiderProfile, rid).status == 'pending'
