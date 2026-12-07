@@ -96,11 +96,12 @@ def detail(trip_code):
 
 def _flag_sos(trip, now):
     """Record the SOS before the slow email, and only while the trip is still open."""
-    Trip.query.filter(Trip.id == trip.id, Trip.status.in_(('pending', 'active')), Trip.sos_at.is_(None)) \
+    flagged = Trip.query.filter(Trip.id == trip.id, Trip.status.in_(('pending', 'active')), Trip.sos_at.is_(None)) \
         .update({'sos_at': now}, synchronize_session=False)
     db.session.commit()
     db.session.refresh(trip)
-    return trip.sos_at is not None and trip.is_open
+    # An SOS this press recorded is always alerted, even if the trip was ended a moment later.
+    return bool(flagged) or (trip.sos_at is not None and trip.is_open)
 
 
 @bp.route('/trips/<trip_code>/<action>', methods=['POST'])
