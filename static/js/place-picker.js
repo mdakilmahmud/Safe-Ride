@@ -84,4 +84,5 @@ function initPlacePicker(opts) {
     });
 
     if (opts.initial) place(opts.initial[0], opts.initial[1]);
+    return map;
 }

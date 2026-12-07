@@ -7,6 +7,7 @@
 <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='vendor/jsQR.js') }}"></script>
 <script src="{{ url_for('static', filename='js/place-picker.js') }}"></script>
+<script src="{{ url_for('static', filename='js/route.js') }}"></script>
 
 <div class="wrap-narrow auth" style="max-width: 720px;">
     <h1 class="page-title">Log a Trip</h1>
@@ -52,6 +53,13 @@
         <div class="field">
             <label class="label" for="destination">Destination</label>
             <input type="text" name="destination" id="destination" value="{{ form.get('destination', '') }}" maxlength="200" placeholder="Destination" required class="input"/>
+            <div class="flex items-center gap-3 flex-wrap mt-2">
+                <button type="button" id="route_btn" class="btn btn-ghost btn-sm">{{ icon('pin') }} Show route and fare guide</button>
+                <p class="hint" id="route_status" role="status" style="margin: 0; flex: 1 1 240px;">Optional. Shows the road route on the map above.</p>
+            </div>
+            <input type="hidden" name="dest_lat" id="dest_lat"/>
+            <input type="hidden" name="dest_lng" id="dest_lng"/>
+            <input type="hidden" name="route_km" id="route_km"/>
         </div>
 
         <div class="field">
@@ -87,7 +95,8 @@
 
 <script>
 // ── Map for "From" pickup location ──
-initPlacePicker({
+var routeEstimate = null;
+var tripMap = initPlacePicker({
     mapId: 'map', searchInputId: 'search_input', searchButtonId: 'search_btn', locateButtonId: 'locate_btn',
     statusId: 'map_status',
     initial: {{ ([form.get('origin_lat') | float, form.get('origin_lng') | float] if form.get('origin_lat') and form.get('origin_lng') else none) | tojson }},
@@ -95,8 +104,11 @@ initPlacePicker({
         document.getElementById('origin_lat').value = lat;
         document.getElementById('origin_lng').value = lng;
         document.getElementById('origin').value = label;
+        if (routeEstimate && (routeEstimate.lat !== lat || routeEstimate.lng !== lng)) routeEstimate.clear();
+        if (routeEstimate) { routeEstimate.lat = lat; routeEstimate.lng = lng; }
     }
 });
+routeEstimate = initRouteEstimate({ map: tripMap, fareBase: {{ fare_base | tojson }}, farePerKm: {{ fare_per_km | tojson }} });
 
 // ── Fare validation ──
 document.getElementById('fare').addEventListener('input', function () {

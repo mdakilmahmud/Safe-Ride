@@ -1,4 +1,5 @@
-from flask import Blueprint, Response, render_template, request, session
+from flask import (Blueprint, Response, current_app, jsonify, render_template, request, send_from_directory, session,
+                   url_for)
 
 from ..extensions import db, limiter
 from ..models import SiteStats
@@ -43,6 +44,41 @@ def about():
 @bp.route('/changelog')
 def changelog():
     return render_template('changelog.html')
+
+
+@bp.route('/manifest.webmanifest')
+@limiter.exempt
+def manifest():
+    icons = [
+        {'src': url_for('static', filename='icons/icon-192.png'), 'sizes': '192x192', 'type': 'image/png'},
+        {'src': url_for('static', filename='icons/icon-512.png'), 'sizes': '512x512', 'type': 'image/png'},
+        {'src': url_for('static', filename='icons/icon-maskable-512.png'), 'sizes': '512x512', 'type': 'image/png',
+         'purpose': 'maskable'},
+    ]
+    resp = jsonify({
+        'name': 'SafeRide', 'short_name': 'SafeRide', 'id': '/', 'start_url': '/dashboard', 'scope': '/',
+        'description': 'A safety layer for motorcycle rides in Bangladesh.',
+        'display': 'standalone', 'background_color': '#f4f2ea', 'theme_color': '#0c5a44', 'lang': 'en',
+        'icons': icons,
+        'shortcuts': [{'name': 'Log a trip', 'url': '/trip', 'icons': icons[:1]}],
+    })
+    resp.mimetype = 'application/manifest+json'
+    return resp
+
+
+@bp.route('/sw.js')
+@limiter.exempt
+def service_worker():
+    # Served from the root so its scope covers the whole site.
+    resp = send_from_directory(current_app.static_folder, 'sw.js', mimetype='text/javascript')
+    resp.headers['Cache-Control'] = 'no-cache'
+    return resp
+
+
+@bp.route('/offline')
+@limiter.exempt
+def offline():
+    return render_template('offline.html')
 
 
 @bp.route('/robots.txt')

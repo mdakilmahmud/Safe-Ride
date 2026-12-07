@@ -190,6 +190,10 @@ class Trip(db.Model):
     origin_lat = db.Column(db.Float, nullable=True)
     origin_lng = db.Column(db.Float, nullable=True)
     destination = db.Column(db.String(200), nullable=False)
+    dest_lat = db.Column(db.Float, nullable=True)
+    dest_lng = db.Column(db.Float, nullable=True)
+    # Road distance the passenger's browser worked out when logging; an estimate, never verified.
+    route_km = db.Column(db.Float, nullable=True)
     fare = db.Column(db.Numeric(10, 2), nullable=False)
     status = db.Column(db.String(20), default='pending', nullable=False)
     timestamp = db.Column(db.DateTime, default=utcnow)

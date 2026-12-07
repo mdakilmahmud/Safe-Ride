@@ -45,6 +45,9 @@ Riders register once with their bike details and receive a **unique Rider Code a
 | 🪪 Document photos | Riders can add photos of their licence, NID and bike. Optional for now. Licence and NID photos are seen only by the rider and moderators; the bike photo is also shown to that rider's passengers |
 | 📝 Appeals | A rejected or suspended rider can ask a moderator to look again; accepting puts them back in review |
 | 🚺 Rider preference | A passenger can ask to be warned before logging a trip with a rider who is not registered as female |
+| 📲 Installable app | The site can be added to a phone's home screen (PWA). Offline it shows a page with the 999 number; private pages are never cached |
+| 🗺️ Route and fare guide | When logging a trip the passenger can show the road route to the destination and a rough fare range (`FARE_BASE_BDT` + `FARE_PER_KM_BDT` × km) |
+| 📄 PDF trip record | Rider and passenger can download a trip as a PDF for police or insurance, with Bangla text supported |
 | 📝 Incident Reports | Either party can report a trip; admins review and resolve |
 | 📷 QR Scanner | Live camera-based QR scan to auto-fill rider code before a trip |
 | 👤 Dashboard & Profile | Edit profile, emergency contact, password, photo; delete account |
@@ -154,6 +157,7 @@ tailwindcss -c tailwind.config.js -i static/css/tailwind.src.css -o static/css/t
 |---|---|
 | `SECRET_KEY` | Long random string. Required, or sessions reset on every restart |
 | `DATABASE_URL` | PostgreSQL connection string. Without it data is lost on every redeploy |
+| `FARE_BASE_BDT`, `FARE_PER_KM_BDT` | Optional. Numbers behind the rough fare guide on the trip form. Defaults are 30 and 15 and are placeholders, not an official tariff |
 | `BREVO_API_KEY` + `MAIL_FROM`, or `RESEND_API_KEY` + `MAIL_FROM`, or `GMAIL_ADDRESS` + `GMAIL_APP_PASSWORD` | Email delivery for OTP, password reset and SOS. Brevo works with a single verified sender address; Resend needs a verified domain to reach anyone but the account owner; Gmail SMTP is blocked on Render's free plan |
 | `ADMIN_EMAILS` | The admin's email (comma-separated if more than one). Only these accounts have full access and can grant staff roles |
 | `TRUSTED_HOSTS` | Your domain(s), comma-separated. Requests for any other host are refused, so emailed links cannot point elsewhere. Required for overdue-trip alerts, whose links use the first host listed |

@@ -66,6 +66,9 @@
                 ('Rider confirmed', trip.confirmed_at | bdtime),
                 ('Ended', trip.ended_at | bdtime),
             ] %}
+            {% if trip.route_km %}
+            {% set rows = rows[:4] + [('Route distance', 'About ' ~ ('%.1f' | format(trip.route_km)) ~ ' km (estimate)')] + rows[4:] %}
+            {% endif %}
             {% if trip.status == 'active' and trip.check_in_due_at %}
             {% set rows = rows + [('Check-in due', trip.check_in_due_at | bdtime)] %}
             {% endif %}
@@ -96,6 +99,7 @@
                 {{ post_button(base ~ '/sos', 'SOS again' if trip.sos_at else 'SOS', 'btn btn-sos', 'Raise an SOS for this trip? Your emergency contact will be emailed if they have agreed to receive alerts.') }}
             {% endif %}
         </div>
+        <p class="mt-4" style="font-size: 15px;"><a href="{{ base }}/record.pdf" class="link">Download this trip record as a PDF</a></p>
         {% if trip.status == 'pending' and is_passenger %}
         <p class="hint">Ask the rider to open their SafeRide dashboard and confirm this trip before you set off.</p>
         {% endif %}
