@@ -47,6 +47,7 @@
                 <p style="font-size: 20px; font-weight: 600;">{{ rider.user.full_name }}</p>
                 <p class="muted" style="font-size: 15px;">{{ rider.bike_model }}</p>
                 <p class="muted" style="font-size: 14.5px;">{{ reputation(rider.user.reputation) }}</p>
+                {% if 'bike' in rider.document_kinds %}<p style="font-size: 14.5px;"><a href="/rider-documents/{{ rider.id }}/bike" target="_blank" rel="noopener" class="link">See the bike photo</a></p>{% endif %}
             </div>
             <div class="text-right">
                 <span class="plate plate-sm">{{ rider.rider_code }}</span>

@@ -42,6 +42,9 @@ Riders register once with their bike details and receive a **unique Rider Code a
 | 📍 Live location | A participant can share their position on the trip's share link until the trip ends |
 | ⏱️ Check-in | The passenger picks an expected duration; 15 minutes past it the passenger and their contact are emailed |
 | ⭐ Ratings | Rider and passenger rate each other after a completed trip; a trust score appears after 3 ratings |
+| 🪪 Document photos | Riders can add photos of their licence, NID and bike. Optional for now. Licence and NID photos are seen only by the rider and moderators; the bike photo is also shown to that rider's passengers |
+| 📝 Appeals | A rejected or suspended rider can ask a moderator to look again; accepting puts them back in review |
+| 🚺 Rider preference | A passenger can ask to be warned before logging a trip with a rider who is not registered as female |
 | 📝 Incident Reports | Either party can report a trip; admins review and resolve |
 | 📷 QR Scanner | Live camera-based QR scan to auto-fill rider code before a trip |
 | 👤 Dashboard & Profile | Edit profile, emergency contact, password, photo; delete account |

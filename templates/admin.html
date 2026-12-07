@@ -60,6 +60,29 @@
         </div>
     </section>
 
+    <section class="card mb-6" id="appeals" style="scroll-margin-top: 80px;">
+        <h2 class="card-title">Rider appeals</h2>
+        <div class="rows">
+            {% for appeal in appeals %}
+            <div>
+                <div style="flex: 1 1 320px;">
+                    <p class="row-main">{{ appeal.rider.user.full_name }} <span class="plate plate-sm" style="margin: 0 6px;">{{ appeal.rider.rider_code }}</span> {{ rider_status(appeal.rider) }}</p>
+                    <p class="row-sub">{{ appeal.created_at | bdtime }}</p>
+                    <p class="mt-2" style="white-space: pre-wrap; font-size: 15px;">{{ appeal.message }}</p>
+                </div>
+                {% if can_moderate %}
+                <form method="POST" class="flex gap-2 flex-wrap items-center" style="flex: 1 1 280px;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <input type="text" name="reply" maxlength="500" placeholder="Note to the rider (optional)" aria-label="Note to the rider" class="input flex-1" style="min-width: 180px;"/>
+                    <button type="submit" formaction="/admin/appeals/{{ appeal.id }}/accept" class="btn btn-primary btn-sm">Accept</button>
+                    <button type="submit" formaction="/admin/appeals/{{ appeal.id }}/decline" class="btn btn-ghost btn-sm">Decline</button>
+                </form>
+                {% endif %}
+            </div>
+            {% else %}<p class="empty">No appeals waiting.</p>{% endfor %}
+        </div>
+    </section>
+
     <section class="card mb-6" id="riders" style="scroll-margin-top: 80px;">
         <h2 class="card-title">Riders</h2>
         <div class="rows">
@@ -69,6 +92,14 @@
                     <p class="row-main">{{ rider.user.full_name }} <span class="plate plate-sm" style="margin: 0 6px;">{{ rider.rider_code }}</span> {{ rider_status(rider) }}</p>
                     <p class="row-sub">{{ rider.user.phone }} · {{ rider.bike_model }} · {{ rider.plate }}</p>
                     {% if can_moderate %}<p class="row-sub">Licence <span class="mono">{{ rider.license_number or 'not provided' }}</span> · NID <span class="mono">{{ rider.nid_number or 'not provided' }}</span></p>{% endif %}
+                    {% if can_moderate %}
+                    {% set have = rider.document_kinds %}
+                    <p class="row-sub">Photos:
+                        {% for kind, label in document_kinds.items() %}
+                        {% if kind in have %}<a href="/rider-documents/{{ rider.id }}/{{ kind }}" target="_blank" rel="noopener" class="link">{{ label }}</a>{% else %}<span>{{ label }} not uploaded</span>{% endif %}{% if not loop.last %} · {% endif %}
+                        {% endfor %}
+                    </p>
+                    {% endif %}
                 </div>
                 {% if can_moderate %}
                 <div class="flex gap-2">

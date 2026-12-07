@@ -74,8 +74,30 @@
             </div>
             {% if rider.status == 'pending' %}
             <p class="muted mb-4" style="font-size: 15px;">A moderator will check your licence and NID. You can take trips meanwhile, but passengers see you as not yet verified.</p>
+            {% set accepted = rider.latest_appeal %}
+            {% if accepted and accepted.status == 'accepted' and accepted.reply %}
+            <p class="notice notice-info mb-4">Your appeal was accepted. Moderator's note: {{ accepted.reply }}</p>
+            {% endif %}
             {% elif rider.status in ['rejected', 'suspended'] %}
             <p class="notice notice-danger mb-4">Your rider profile is {{ rider.status }}, so passengers cannot log trips with you.</p>
+            {% set appeal = rider.latest_appeal %}
+            {% set waiting = appeal and appeal.status == 'declined' and (now - appeal.decided_at) < appeal.WAIT_AFTER_DECLINE %}
+            {% if appeal and appeal.status == 'open' %}
+            <p class="notice notice-info mb-4">Your appeal from {{ appeal.created_at | bdtime }} is waiting for a moderator.</p>
+            {% else %}
+            {% if appeal and appeal.status == 'declined' %}
+            <p class="muted mb-4" style="font-size: 15px;">Your appeal was declined on {{ appeal.decided_at | bdtime }}.{% if appeal.reply %} Moderator's note: {{ appeal.reply }}{% endif %}
+            {% if waiting %} You can appeal again {{ appeal.WAIT_AFTER_DECLINE.days }} days after that decision.{% endif %}</p>
+            {% endif %}
+            {% if not waiting %}
+            <form action="/rider-appeal" method="POST" class="card-flat mb-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <label class="label" for="appeal_message">Ask a moderator to look again</label>
+                <textarea name="message" id="appeal_message" rows="3" minlength="20" maxlength="1000" required class="input mb-3" placeholder="Explain what was wrong or what has changed"></textarea>
+                <button type="submit" class="btn btn-primary btn-sm">Send appeal</button>
+            </form>
+            {% endif %}
+            {% endif %}
             {% endif %}
             {% if not rider.has_documents and rider.status in ['pending', 'rejected'] %}
             <form action="/rider-details" method="POST" class="card-flat mb-4">
@@ -100,6 +122,37 @@
                 <div><dt>Your rating</dt><dd>{{ reputation(user.reputation) }}</dd></div>
             </dl>
             <p class="mt-4"><a href="/history" class="link">View your ride history</a></p>
+        </section>
+        {% endif %}
+
+        {% if rider %}
+        <section class="card" id="documents" style="scroll-margin-top: 80px;">
+            <h2 class="card-title" style="margin-bottom: 4px;">Document photos <span class="muted" style="font-weight: 400; font-size: 14px;">(optional)</span></h2>
+            <p class="muted mb-4" style="font-size: 15px;">Photos help a moderator verify you faster. Only you and SafeRide moderators see your licence and NID; your bike photo is also shown to passengers on your trips. PNG, JPG or WEBP, up to 5 MB.</p>
+            {% set have = rider.document_kinds %}
+            {% for kind, label in document_kinds.items() %}
+            <div class="tile mb-3">
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <p style="font-weight: 600;">{{ label }}
+                        {% if kind in have %}<span class="badge badge-ok" style="margin-left: 6px;">Uploaded</span>{% else %}<span class="badge" style="margin-left: 6px;">Not added</span>{% endif %}</p>
+                    {% if kind in have %}
+                    <div class="flex items-center gap-3">
+                        <a href="/rider-documents/{{ rider.id }}/{{ kind }}" target="_blank" rel="noopener" class="link" style="font-size: 14.5px;">View</a>
+                        <form action="/rider-documents" method="POST" style="display: inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                            <input type="hidden" name="kind" value="{{ kind }}"/>
+                            <button type="submit" name="remove" value="1" class="link" style="background: none; border: 0; padding: 0; cursor: pointer; font-size: 14.5px;">Remove</button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </div>
+                <form action="/rider-documents" method="POST" enctype="multipart/form-data" class="mt-2">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                    <input type="hidden" name="kind" value="{{ kind }}"/>
+                    <input type="file" name="photo" aria-label="{{ 'Replace' if kind in have else 'Choose' }} {{ label | lower }} photo" accept="image/png,image/jpeg,image/webp" onchange="this.form.submit()"/>
+                </form>
+            </div>
+            {% endfor %}
         </section>
         {% endif %}
 

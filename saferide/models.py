@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+from datetime import timedelta
 
 from flask import current_app
 from flask_login import UserMixin
@@ -20,6 +21,7 @@ class User(UserMixin, db.Model):
     photo_updated_at = db.Column(db.DateTime, nullable=True)
     role = db.Column(db.String(20), default='none')
     staff_role = db.Column(db.String(20), nullable=True)
+    prefers_female_rider = db.Column(db.Boolean, default=False, nullable=False, server_default=db.false())
     account_status = db.Column(db.String(20), default='active', nullable=False)
     is_verified = db.Column(db.Boolean, default=False)
     otp_code = db.Column(db.String(200), nullable=True)
@@ -108,6 +110,18 @@ class RiderProfile(db.Model):
     reviewed_at = db.Column(db.DateTime, nullable=True)
     rider_code = db.Column(db.String(10), unique=True, nullable=False)
     trips = db.relationship('Trip', backref='rider', lazy=True, order_by='Trip.timestamp.desc()')
+    documents = db.relationship('RiderDocument', backref='rider', lazy=True, cascade='all, delete-orphan')
+    appeals = db.relationship('Appeal', backref='rider', lazy=True, order_by='Appeal.created_at.desc()')
+
+    @property
+    def document_kinds(self):
+        """Kinds of photo this rider has uploaded, without loading the images themselves."""
+        rows = db.session.query(RiderDocument.kind).filter_by(rider_id=self.id).all()
+        return {kind for (kind,) in rows}
+
+    @property
+    def latest_appeal(self):
+        return self.appeals[0] if self.appeals else None
 
     @property
     def has_documents(self):
@@ -122,6 +136,34 @@ class RiderProfile(db.Model):
     @property
     def can_take_trips(self):
         return self.status in ('pending', 'verified')
+
+
+class RiderDocument(db.Model):
+    """An optional photo a rider gives to back up their profile. Licence and NID photos are for
+    moderators only; the bike photo is also shown to passengers on that rider's trips."""
+    __table_args__ = (db.UniqueConstraint('rider_id', 'kind', name='uq_rider_document_kind'),)
+    KINDS = {'licence': 'Driving licence', 'nid': 'National ID', 'bike': 'Bike'}
+
+    id = db.Column(db.Integer, primary_key=True)
+    rider_id = db.Column(db.Integer, db.ForeignKey('rider_profile.id'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    data = db.deferred(db.Column(db.LargeBinary, nullable=False))
+    uploaded_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class Appeal(db.Model):
+    """A rejected or suspended rider asking a moderator to look again."""
+    STATUSES = ('open', 'accepted', 'declined')
+    WAIT_AFTER_DECLINE = timedelta(days=7)
+
+    id = db.Column(db.Integer, primary_key=True)
+    rider_id = db.Column(db.Integer, db.ForeignKey('rider_profile.id'), nullable=False, index=True)
+    message = db.Column(db.String(1000), nullable=False)
+    status = db.Column(db.String(20), default='open', nullable=False)
+    reply = db.Column(db.String(500), nullable=True)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    decided_at = db.Column(db.DateTime, nullable=True)
+    decided_by_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
 
 
 class PassengerProfile(db.Model):
